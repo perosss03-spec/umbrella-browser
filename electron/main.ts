@@ -25,7 +25,7 @@ import { isValidDiscordClientId } from './discord-presence-settings';
 import { flushDatabaseSaveSync, getDatabase, getDatabaseLoadWarning, getDataDirectory, loadDatabase, saveDatabase, type Bookmark, type PersistedTab, type SitePermissionName, type StartPageShortcut, type Visit } from './storage';
 import { isSafeWebUrl, resolveNavigation } from './navigation';
 import { externalLaunchScheme, isLaunchableExternalProtocol } from './external-protocols';
-import { isBlankPopupUrl, shouldOpenInPopup } from './popups';
+import { classifyPopupRedirect, isBlankPopupUrl, shouldOpenInPopup } from './popups';
 import { calculateExtensionPopupBounds } from './extension-popup-bounds';
 import { browserUserAgent } from './user-agent';
 import { getHttpOrigin, requestOriginFor } from './request-origin';
@@ -941,6 +941,13 @@ function guardPopupWindow(popup: BrowserWindow, ses: Session, incognito: boolean
   childContents.on('will-navigate', (event, url) => {
     if (isLaunchableExternalProtocol(url)) { event.preventDefault(); forwardExternalLaunch(url); return; }
     if (!isSafeWebUrl(url) && url !== 'about:blank') event.preventDefault();
+  });
+  // HTTP redirects bypass will-navigate, so apply the same protocol policy here.
+  childContents.on('will-redirect', (event, url) => {
+    const disposition = classifyPopupRedirect(url);
+    if (disposition === 'allow') return;
+    event.preventDefault();
+    if (disposition === 'external') forwardExternalLaunch(url);
   });
   childContents.on('will-frame-navigate', (details) => {
     if (!isLaunchableExternalProtocol(details.url)) return;
