@@ -7,7 +7,8 @@ import {
   extractZipFromCrx,
   parseChromeWebStoreExtensionId,
   readZipEntries,
-  resolveExtensionDisplayName
+  resolveExtensionDisplayName,
+  readLimitedResponseBody
 } from './crx.ts';
 
 type TestEntry = { name: string; data: Buffer; deflate?: boolean };
@@ -120,4 +121,36 @@ test('enforces the total size limit', () => {
   const zip = buildZip([{ name: 'big.bin', data: Buffer.alloc(2048) }]);
   assert.throws(() => readZipEntries(zip, { maxTotalBytes: 1024 }), /dimensione massima/);
   assert.ok(MAX_EXTENSION_BYTES > 1024 * 1024);
+});
+
+
+test('reads streamed response bodies up to the exact byte limit', async () => {
+  async function* body() {
+    yield Buffer.from('123');
+    yield Buffer.from('456');
+  }
+  assert.equal((await readLimitedResponseBody(body(), 6)).toString('utf8'), '123456');
+  assert.equal((await readLimitedResponseBody(null, 6)).length, 0);
+});
+
+test('stops reading and closes the stream as soon as the response exceeds its limit', async () => {
+  let streamClosed = false;
+  async function* body() {
+    try {
+      yield Buffer.from('1234');
+      yield Buffer.from('5678');
+      yield Buffer.from('never read');
+    } finally {
+      streamClosed = true;
+    }
+  }
+
+  await assert.rejects(readLimitedResponseBody(body(), 6), /dimensione massima consentita/);
+  assert.equal(streamClosed, true);
+});
+
+test('rejects invalid response byte limits', async () => {
+  async function* body() { yield Buffer.from('x'); }
+  await assert.rejects(readLimitedResponseBody(body(), -1), RangeError);
+  await assert.rejects(readLimitedResponseBody(body(), Number.POSITIVE_INFINITY), RangeError);
 });
