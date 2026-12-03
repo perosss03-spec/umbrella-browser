@@ -1870,14 +1870,13 @@ registerAppIpcHandler('tabs:context-menu', (_event, payload: { id: string; x: nu
   const tab = tabs.find((item) => item.id === id);
   if (!tab) return false;
   const workspaceTabs = tabsForWorkspace(tabs, tab.incognito);
-  const isActiveTab = activeTabId === id;
   const menu = Menu.buildFromTemplate([
     { label: 'Nuova scheda', click: () => createTab(undefined, tab.incognito) },
     { label: 'Nuova scheda in incognito', click: () => createTab(undefined, true) },
     { type: 'separator' },
     { label: 'Duplica scheda', click: () => tab.url ? createTab(tab.url, tab.incognito) : createTab(undefined, tab.incognito) },
-    { label: 'Chiudi scheda', enabled: isActiveTab, click: () => { if (isActiveTab) closeTab(id); } },
-    { label: 'Chiudi le altre schede', enabled: isActiveTab && workspaceTabs.length > 1, click: () => { if (!isActiveTab) return; for (const otherId of workspaceTabs.filter((item) => item.id !== id).map((item) => item.id)) closeTab(otherId); switchTab(id); } },
+    { label: 'Chiudi scheda', click: () => closeTab(id) },
+    { label: 'Chiudi le altre schede', enabled: workspaceTabs.length > 1, click: () => { for (const otherId of workspaceTabs.filter((item) => item.id !== id).map((item) => item.id)) closeTab(otherId); switchTab(id); } },
     { type: 'separator' },
     { label: 'Ripristina scheda chiusa', enabled: recentlyClosed.length > 0, click: () => { const previous = recentlyClosed.shift(); if (previous) createTab(previous.url, false); } }
   ]);
