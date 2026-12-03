@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isBlankPopupUrl, isKnownAuthPopupUrl, shouldOpenInPopup } from './popups.ts';
+import { classifyPopupRedirect, isBlankPopupUrl, isKnownAuthPopupUrl, shouldOpenInPopup } from './popups.ts';
 
 test('riconosce i popup di accesso con Google', () => {
   assert.equal(isKnownAuthPopupUrl('https://accounts.google.com/o/oauth2/v2/auth?client_id=x'), true);
@@ -44,4 +44,21 @@ test('riconosce i popup vuoti usati per il post di un form', () => {
   assert.equal(isBlankPopupUrl(''), true);
   assert.equal(isBlankPopupUrl(' '), false);
   assert.equal(isBlankPopupUrl('https://example.com'), false);
+});
+
+
+test('classifica i redirect dei popup e blocca gli schemi non web', () => {
+  assert.equal(classifyPopupRedirect('https://accounts.google.com/signin/continue'), 'allow');
+  assert.equal(classifyPopupRedirect('http://example.com/continue'), 'allow');
+  assert.equal(classifyPopupRedirect('about:blank'), 'allow');
+  assert.equal(classifyPopupRedirect('file:///C:/Windows/win.ini'), 'block');
+  assert.equal(classifyPopupRedirect('javascript:alert(1)'), 'block');
+  assert.equal(classifyPopupRedirect('data:text/html,hello'), 'block');
+  assert.equal(classifyPopupRedirect('mailto:user@example.com'), 'block');
+});
+
+test('inoltra soltanto gli schemi desktop esplicitamente consentiti dai redirect', () => {
+  assert.equal(classifyPopupRedirect('steam://open/main'), 'external');
+  assert.equal(classifyPopupRedirect('roblox-player://launch/game'), 'external');
+  assert.equal(classifyPopupRedirect('unknown-app://launch'), 'block');
 });
