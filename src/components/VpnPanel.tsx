@@ -20,7 +20,8 @@ type GuideStep = {
 function stateCopy(status: VpnStatus | null) {
   if (!status) return { caption: 'CONTROLLO IN CORSO', title: 'Verifica della VPN…', description: 'Controllo WireGuard e dello stato del tunnel.' };
   if (!status.supported) return { caption: 'NON DISPONIBILE', title: 'Funzione non supportata', description: status.error ?? 'La gestione integrata è disponibile su Windows.' };
-  if (status.connected) return { caption: 'CONNESSIONE ATTIVA', title: 'La VPN è connessa', description: 'WireGuard ha stabilito un handshake con il server selezionato.' };
+  if (status.connected && status.handshakeVerified) return { caption: 'CONNESSIONE VERIFICATA', title: 'La VPN è connessa', description: 'WireGuard ha ricevuto un handshake recente dal server selezionato.' };
+  if (status.connected) return { caption: 'TUNNEL ATTIVO · SERVER NON VERIFICATO', title: 'Interfaccia WireGuard attiva', description: 'Il tunnel è configurato, ma non è disponibile un handshake recente. Non possiamo confermare la risposta del server.' };
   if (status.connectionStalled) return { caption: 'SERVER NON RISPONDE', title: 'Connessione non riuscita', description: 'Il tunnel è stato avviato, ma non riceve risposta dal server. Interrompi il tentativo e prova un altro profilo.' };
   if (status.state === 'connecting') return { caption: 'CONNESSIONE IN CORSO', title: 'Avvio del tunnel…', description: 'Il servizio è partito; stiamo aspettando la risposta del server.' };
   if (!status.installed) return { caption: 'CONFIGURAZIONE NECESSARIA', title: 'Installa WireGuard', description: 'Umbrella usa il client ufficiale WireGuard per creare un tunnel VPN reale.' };
@@ -69,10 +70,12 @@ export default function VpnPanel({ language }: { language: LanguageCode }) {
 
   const stateText = stateCopy(status);
   const copy = { caption: t(stateText.caption), title: t(stateText.title), description: t(stateText.description) };
-  const isConnected = !!status?.connected;
+  const isConnected = !!status?.handshakeVerified;
+  const isTunnelActive = !!status?.connected;
+  const isUnverified = isTunnelActive && !isConnected;
   const isStalled = !!status?.connectionStalled;
   const isConnecting = status?.state === 'connecting' && !isStalled;
-  const StatusIcon = isConnected ? ShieldCheck : isStalled ? AlertTriangle : isConnecting ? LoaderCircle : WifiOff;
+  const StatusIcon = isConnected ? ShieldCheck : isUnverified || isStalled ? AlertTriangle : isConnecting ? LoaderCircle : WifiOff;
 
   const importProfile = async () => {
     if (busy) return;
@@ -174,7 +177,7 @@ export default function VpnPanel({ language }: { language: LanguageCode }) {
       key: 'connect',
       title: t('5. Connetti e autorizza Windows'),
       body: t('Seleziona il profilo e premi Connetti VPN: Windows chiederà una volta l’autorizzazione amministrativa per creare il servizio del tunnel.'),
-      done: !!status?.connected
+      done: !!status?.handshakeVerified
     }
   ];
   const guideDone = guideSteps.filter((step) => step.done).length;
@@ -190,14 +193,14 @@ export default function VpnPanel({ language }: { language: LanguageCode }) {
         <span className="vpn-protocol-badge">WIREGUARD</span>
       </div>
 
-      <div className={`vpn-status-card ${isConnected ? 'is-connected' : isStalled ? 'is-stalled' : isConnecting ? 'is-connecting' : ''}`} aria-live="polite">
+      <div className={`vpn-status-card ${isConnected ? 'is-connected' : isUnverified ? 'is-unverified' : isStalled ? 'is-stalled' : isConnecting ? 'is-connecting' : ''}`} aria-live="polite">
         <div className="vpn-status-orbit" aria-hidden="true">
           <div className="vpn-status-orbit-inner"><StatusIcon size={25} strokeWidth={1.7} className={isConnecting ? 'vpn-spin' : ''} /></div>
         </div>
         <span className="vpn-status-caption"><i /> {copy.caption}</span>
         <h3>{copy.title}</h3>
         <p>{copy.description}</p>
-        {status?.connected || isStalled ? (
+        {isTunnelActive || isStalled ? (
           <button className="vpn-connect-button is-disconnect" type="button" disabled={busy} onClick={() => void disconnect()}>
             {busy ? <LoaderCircle size={15} className="vpn-spin" /> : <Power size={15} />}
             {busy ? t('Interruzione…') : isStalled ? t('Interrompi tentativo') : t('Disconnetti VPN')}
@@ -232,7 +235,7 @@ export default function VpnPanel({ language }: { language: LanguageCode }) {
           <div className="vpn-profile-list">
             {status.profiles.map((profile) => (
               <div className={`vpn-profile-row ${selectedId === profile.id ? 'is-selected' : ''}`} key={profile.id}>
-                <button className="vpn-profile-select" type="button" onClick={() => setSelectedId(profile.id)} disabled={isConnected || isConnecting || isStalled || busy} aria-pressed={selectedId === profile.id}>
+                <button className="vpn-profile-select" type="button" onClick={() => setSelectedId(profile.id)} disabled={isTunnelActive || isConnecting || isStalled || busy} aria-pressed={selectedId === profile.id}>
                   <span className="vpn-profile-flag">{profile.country?.flag ?? '🌐'}</span>
                   <span className="vpn-profile-copy">
                     <strong>{profile.name}</strong>
@@ -240,7 +243,7 @@ export default function VpnPanel({ language }: { language: LanguageCode }) {
                   </span>
                   {selectedId === profile.id && <Check size={14} className="vpn-profile-check" />}
                 </button>
-                <button className="vpn-profile-remove" type="button" onClick={() => void removeProfile(profile.id)} disabled={busy || isConnected || isConnecting || isStalled} aria-label={`${t('Rimuovi il profilo')} ${profile.name}`} title={t('Rimuovi profilo')}>
+                <button className="vpn-profile-remove" type="button" onClick={() => void removeProfile(profile.id)} disabled={busy || isTunnelActive || isConnecting || isStalled} aria-label={`${t('Rimuovi il profilo')} ${profile.name}`} title={t('Rimuovi profilo')}>
                   {removingId === profile.id ? <LoaderCircle size={13} className="vpn-spin" /> : <Trash2 size={13} />}
                 </button>
               </div>
@@ -252,7 +255,7 @@ export default function VpnPanel({ language }: { language: LanguageCode }) {
       <div className="vpn-details-grid">
         <div className="vpn-detail-card">
           <span><Globe2 size={13} /> {t('IP pubblico')}</span>
-          <strong>{status?.externalIp ?? (isConnected ? t('Verifica in corso…') : t('Non connessa'))}</strong>
+          <strong>{status?.externalIp ?? (isConnected ? t('Verifica in corso…') : isUnverified ? t('Handshake non verificato') : t('Non connessa'))}</strong>
         </div>
         <div className="vpn-detail-card">
           <span><ShieldCheck size={13} /> {t('Protocollo')}</span>

@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Only the newest revision of a given PR/ref should consume a Windows build runner.
+concurrency:
+  group: umbrella-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     # The browser targets Windows only, and the import tests exercise Windows
@@ -22,4 +27,22 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      - name: Generate dependency audit report
+        run: npm run audit:ci
+      - run: npm run dist
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: umbrella-windows-packages-${{ github.sha }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload dependency audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: umbrella-dependency-audit-${{ github.sha }}
+          path: |
+            npm-audit.json
+            npm-audit-runtime.json
+          if-no-files-found: error
+          retention-days: 14
