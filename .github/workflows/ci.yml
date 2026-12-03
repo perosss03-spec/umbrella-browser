@@ -29,7 +29,9 @@ jobs:
       - run: npm test
       - name: Generate dependency audit report
         run: npm run audit:ci
-      - run: npm run dist
+      # Avoid electron-builder's configured GitHub publisher in CI. Artifacts
+      # are uploaded by Actions below; publishing requires a release token.
+      - run: npm run dist -- --publish never
       - name: Upload Windows packages
         uses: actions/upload-artifact@v4
         with:
