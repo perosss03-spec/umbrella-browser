@@ -17,7 +17,6 @@ import { blockedPercentage, pruneAdBlockCache } from './adblock-engine';
 import { registerAdBlockInSession } from './adblock-session';
 import { chromeWebStoreInstallRequestId, chromeWebStorePageExtensionId, parseChromeWebStoreExtensionId } from './chrome-web-store-urls';
 import { readExtensionManifest } from './extension-manifest';
-import { readLimitedResponseBody } from './crx';
 import { getExtensionIconDataUrl } from './extension-assets';
 import { parseBookmarkHtml } from './bookmarks';
 import { effectiveTabSuspendMinutes, shouldSuspendTab, tabsToSuspendForMemory } from './tab-suspension';
@@ -2555,6 +2554,7 @@ registerAppIpcHandler('extensions:install-store', async (_event, payload: { inpu
       MAX_EXTENSION_BYTES,
       buildCrxDownloadUrl,
       extractZipFromCrx,
+      readLimitedResponseBody,
       readZipEntries,
       resolveExtensionDisplayName
     } = crxModule;
