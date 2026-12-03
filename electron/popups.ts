@@ -1,3 +1,6 @@
+import { isSafeWebUrl } from './navigation.ts';
+import { isLaunchableExternalProtocol } from './external-protocols.ts';
+
 // Sign-in popups ("Accedi con Google", Apple, Microsoft, Facebook).
 //
 // The last page of such a flow runs `window.opener.postMessage(token)` and
@@ -64,4 +67,17 @@ export function shouldOpenInPopup(url: string, disposition: string) {
   // never become a tab.
   if (isBlankPopupUrl(url)) return true;
   return isKnownAuthPopupUrl(url) || isLikelyOAuthPopupUrl(url);
+}
+
+
+export type PopupRedirectDisposition = 'allow' | 'block' | 'external';
+
+/**
+ * Apply the same scheme boundary to HTTP redirects inside authentication
+ * windows as the browser applies to ordinary page navigation.
+ */
+export function classifyPopupRedirect(raw: string): PopupRedirectDisposition {
+  if (isLaunchableExternalProtocol(raw)) return 'external';
+  if (raw === 'about:blank' || isSafeWebUrl(raw)) return 'allow';
+  return 'block';
 }
