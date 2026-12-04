@@ -2247,6 +2247,17 @@ registerAppIpcHandler('backup:import', async (event) => {
 
   touchHistory();
   nativeTheme.themeSource = database.settings.theme;
+  if (originalSettings.adBlockEnabled !== database.settings.adBlockEnabled) {
+    await syncAdBlocker();
+  }
+  if (originalSettings.performanceModeEnabled !== database.settings.performanceModeEnabled
+    || originalSettings.tabSuspendAfterMinutes !== database.settings.tabSuspendAfterMinutes) {
+    suspendInactiveTabs();
+  }
+  if (originalSettings.discordActivityEnabled !== database.settings.discordActivityEnabled
+    || originalSettings.discordClientId !== database.settings.discordClientId) {
+    syncDiscordPresence(database.settings);
+  }
 
   let importedProfiles = 0;
   let vpnImportWarning = '';
