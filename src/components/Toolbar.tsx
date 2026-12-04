@@ -55,7 +55,7 @@ function IncognitoIcon({ size = 17 }: { size?: number }) {
   );
 }
 
-export default function Toolbar(props: Props) {
+function Toolbar(props: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [toolbarMessage, setToolbarMessage] = useState('');
   const { language, activePanel, activeTab, extensions, address, setAddress, onNewPrivateTab, onNavigate, onBack, onForward, onReload, onStop, onBookmark, isBookmarked, onExtensions, onToggleSidebar, performanceMode, onTogglePerformanceMode, sitePrivacy, sitePrivacyAvailable, privacyOpen, onTogglePrivacy, toolbarItems, blockedOnPage = 0, activeDownloads = 0 } = props;
