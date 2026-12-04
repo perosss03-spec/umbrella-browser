@@ -2554,6 +2554,7 @@ registerAppIpcHandler('extensions:install-store', async (_event, payload: { inpu
       MAX_EXTENSION_BYTES,
       buildCrxDownloadUrl,
       extractZipFromCrx,
+      readLimitedResponseBody,
       readZipEntries,
       resolveExtensionDisplayName
     } = crxModule;
@@ -2568,10 +2569,10 @@ registerAppIpcHandler('extensions:install-store', async (_event, payload: { inpu
     if (declaredSize > MAX_EXTENSION_BYTES) {
       return { ok: false, message: 'L’estensione supera la dimensione massima consentita.' };
     }
-    const crxBytes = Buffer.from(await response.arrayBuffer());
-    if (crxBytes.length > MAX_EXTENSION_BYTES) {
-      return { ok: false, message: 'L’estensione supera la dimensione massima consentita.' };
-    }
+    const crxBytes = await readLimitedResponseBody(
+      response.body as AsyncIterable<Uint8Array> | null,
+      MAX_EXTENSION_BYTES
+    );
     const entries = readZipEntries(extractZipFromCrx(crxBytes));
     const manifestEntry = entries.find((entry) => entry.path === 'manifest.json');
     if (!manifestEntry) return { ok: false, message: 'Il pacchetto scaricato non contiene manifest.json.' };

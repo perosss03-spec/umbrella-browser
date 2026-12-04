@@ -11,6 +11,36 @@ const ZIP_CENTRAL_HEADER_SIGNATURE = 0x02014b50;
 const ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
 
 export const MAX_EXTENSION_BYTES = 80 * 1024 * 1024;
+
+/**
+ * Buffer a response stream only while it stays within the configured limit.
+ * Consuming the body as an async iterable keeps an absent or dishonest
+ * Content-Length header from causing an unbounded arrayBuffer allocation.
+ */
+export async function readLimitedResponseBody(
+  body: AsyncIterable<Uint8Array> | null,
+  maxBytes: number
+): Promise<Buffer> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+    throw new RangeError('Il limite di dimensione della risposta non è valido.');
+  }
+  if (!body) return Buffer.alloc(0);
+
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  for await (const chunk of body) {
+    if (!(chunk instanceof Uint8Array)) {
+      throw new TypeError('Il flusso della risposta contiene dati non binari.');
+    }
+    if (chunk.byteLength > maxBytes - totalBytes) {
+      // Exiting for-await calls iterator.return(), closing the underlying stream.
+      throw new Error('L’estensione supera la dimensione massima consentita.');
+    }
+    chunks.push(Buffer.from(chunk));
+    totalBytes += chunk.byteLength;
+  }
+  return Buffer.concat(chunks, totalBytes);
+}
 const MAX_SINGLE_FILE_BYTES = 40 * 1024 * 1024;
 
 export type ZipEntry = { path: string; data: Buffer };
