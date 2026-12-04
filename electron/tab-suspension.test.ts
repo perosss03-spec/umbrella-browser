@@ -44,6 +44,19 @@ test('picks the oldest idle background tabs when memory is low', () => {
   assert.deepEqual(tabsToSuspendForMemory(tabs, 'active', 0), []);
 });
 
+test('does not select a background tab with no recorded inactive time under memory pressure', () => {
+  const tabs = [
+    tab({ id: 'active', inactiveSince: null }),
+    tab({ id: 'new-background', inactiveSince: null }),
+    tab({ id: 'inactive', inactiveSince: 10 })
+  ];
+
+  assert.deepEqual(
+    tabsToSuspendForMemory(tabs, 'active', 2).map((item) => item.id),
+    ['inactive']
+  );
+});
+
 test('performance mode applies a five-minute suspension threshold without delaying a shorter preference', () => {
   assert.equal(effectiveTabSuspendMinutes(0, true), 5);
   assert.equal(effectiveTabSuspendMinutes(60, true), 5);
