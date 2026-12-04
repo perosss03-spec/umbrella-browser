@@ -26,11 +26,19 @@ function valuesEqual(left: unknown, right: unknown): boolean {
  * progress or tracker counters).
  */
 function reuseArrayItems<T>(current: T[], next: T[]): T[] {
-  if (current.length !== next.length) return next;
+  const previousById = new Map<string, T>();
+  for (const item of current) {
+    if (item !== null && typeof item === 'object' && 'id' in item && typeof item.id === 'string') {
+      previousById.set(item.id, item);
+    }
+  }
 
-  let changed = false;
+  let changed = current.length !== next.length;
   const reconciled = next.map((item, index) => {
-    if (valuesEqual(current[index], item)) return current[index];
+    const previous = item !== null && typeof item === 'object' && 'id' in item && typeof item.id === 'string'
+      ? previousById.get(item.id)
+      : current[index];
+    if (previous !== undefined && valuesEqual(previous, item)) return previous;
     changed = true;
     return item;
   });
