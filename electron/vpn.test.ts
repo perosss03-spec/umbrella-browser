@@ -263,7 +263,7 @@ test('does not duplicate VPN profiles when the same backup is imported more than
 
     // Comments and line-ending differences do not make an otherwise identical
     // WireGuard profile a second profile.
-    const commentedConfig = `# A different export comment\\r\\n${validConfig.replace(/\\n/g, '\\r\\n')}`;
+    const commentedConfig = `# A different export comment\r\n${validConfig.replace(/\n/g, '\r\n')}`;
     assert.equal(await manager.importProfilesFromBackup([
       { name: 'Restored NL copy', config: commentedConfig, meta: {} },
       { name: 'Duplicate in same archive', config: validConfig, meta: {} }
