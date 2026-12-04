@@ -1392,7 +1392,15 @@ function suspendTabsUnderMemoryPressure() {
   let memory: Electron.SystemMemoryInfo;
   try { memory = process.getSystemMemoryInfo(); } catch { return; }
   if (!memory.total || memory.free / memory.total > 0.08) return;
-  const candidates = tabsToSuspendForMemory(tabs.filter((tab) => !!tab.view), activeTabId, 2);
+  const candidates = tabsToSuspendForMemory(
+    tabs.filter((tab) => !!tab.view),
+    activeTabId,
+    2,
+    (tab) => {
+      const contents = tabWebContents(tab);
+      return !contents || contents.isCurrentlyAudible();
+    }
+  );
   if (!candidates.length) return;
   lastMemorySuspensionAt = now;
   for (const tab of candidates) suspendTab(tab);
