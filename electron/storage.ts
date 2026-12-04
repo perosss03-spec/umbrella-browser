@@ -1,6 +1,5 @@
 import { app } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { createPendingDatabaseWriteDrainer } from './database-save';
 import { writeDatabaseAtomically } from './database-persistence';
 import { join } from 'node:path';
