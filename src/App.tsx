@@ -174,9 +174,10 @@ export default function App() {
     updateSettings({ sidebarCompact: !expanded });
     return expanded;
   }), [updateSettings]);
+  const hasBrowserState = state !== null;
   const togglePerformanceMode = useCallback(() => {
-    updateSettings({ performanceModeEnabled: !performanceMode });
-  }, [performanceMode, updateSettings]);
+    if (hasBrowserState) updateSettings({ performanceModeEnabled: !performanceMode });
+  }, [hasBrowserState, performanceMode, updateSettings]);
   const previewOnboardingTheme = async (theme: AppSettings['theme']) => {
     const requestId = ++onboardingThemeRequest.current;
     const root = document.documentElement;
