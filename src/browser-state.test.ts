@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { BrowserState } from '../electron/preload';
-import { mergeBrowserState } from './browser-state';
+import { mergeBrowserState } from './browser-state.ts';
 
 function makeState(): BrowserState {
   return {
