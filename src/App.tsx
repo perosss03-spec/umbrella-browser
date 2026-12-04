@@ -174,6 +174,13 @@ export default function App() {
   const stop = useCallback(() => { void window.umbrella.stop(); }, []);
   const toggleBookmark = useCallback(() => { void window.umbrella.toggleBookmark(); }, []);
   const openExtensionsPanel = useCallback(() => setPanel('extensions'), []);
+  const openInNewTab = useCallback((url: string) => { void window.umbrella.newTab(url); }, []);
+  const clearHistory = useCallback(() => { void window.umbrella.clearHistory(); }, []);
+  const addExtension = useCallback(() => window.umbrella.addExtension(), []);
+  const installStoreExtension = useCallback((input: string) => window.umbrella.installStoreExtension(input), []);
+  const setExtensionEnabled = useCallback((id: string, enabled: boolean) => window.umbrella.setExtensionEnabled(id, enabled), []);
+  const removeExtension = useCallback((id: string) => window.umbrella.removeExtension(id), []);
+  const openBrowserImport = useCallback(() => { setImportFeedback(''); setBrowserImportOpen(true); }, []);
   const togglePrivacy = useCallback(() => setPrivacyOpen((open) => !open), []);
   const navigateAddress = useCallback(() => navigate(address), [navigate, address]);
   const toggleSidebar = useCallback(() => setSidebarExpanded((value) => {
@@ -330,19 +337,19 @@ export default function App() {
               panel={panel}
               state={state}
               onOpen={openUrl}
-              onOpenInNewTab={(url) => { void window.umbrella.newTab(url); }}
+              onOpenInNewTab={openInNewTab}
               onSearchHistory={searchHistory}
               onSettings={updateSettings}
-              onClearHistory={() => void window.umbrella.clearHistory()}
-              onChooseWallpaper={() => void window.umbrella.chooseWallpaper()}
-              onResetWallpaper={() => void window.umbrella.resetWallpaper()}
-              onAddExtension={() => window.umbrella.addExtension()}
-              onInstallStoreExtension={(input) => window.umbrella.installStoreExtension(input)}
-              onSetExtensionEnabled={(id, enabled) => window.umbrella.setExtensionEnabled(id, enabled)}
-              onRemoveExtension={(id) => window.umbrella.removeExtension(id)}
-              onOpenBrowserImport={() => { setImportFeedback(''); setBrowserImportOpen(true); }}
-              onOpenAppearance={() => setPanel('appearance')}
-              onOpenExtensions={() => setPanel('extensions')}
+              onClearHistory={clearHistory}
+              onChooseWallpaper={chooseWallpaper}
+              onResetWallpaper={resetWallpaper}
+              onAddExtension={addExtension}
+              onInstallStoreExtension={installStoreExtension}
+              onSetExtensionEnabled={setExtensionEnabled}
+              onRemoveExtension={removeExtension}
+              onOpenBrowserImport={openBrowserImport}
+              onOpenAppearance={openAppearance}
+              onOpenExtensions={openExtensionsPanel}
             />}
             <div ref={pageHostRef} className={`web-page-host ${showWebPage ? 'visible' : 'hidden'}`} aria-hidden="true" />
             {privacyOpen && state?.sitePrivacy.origin && <SitePrivacyPanel
