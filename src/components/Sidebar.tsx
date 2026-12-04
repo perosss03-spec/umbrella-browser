@@ -25,7 +25,7 @@ type Props = {
   onPanel: (panel: SidebarPanel) => void;
 };
 
-function TabFavicon({ tab }: { tab: TabInfo }) {
+const TabFavicon = memo(function TabFavicon({ tab }: { tab: TabInfo }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [tab.faviconUrl]);
   if (tab.suspended) return <Pause size={14} strokeWidth={2} />;
@@ -41,7 +41,7 @@ function TabFavicon({ tab }: { tab: TabInfo }) {
   return tab.incognito
     ? <EyeOff size={15} strokeWidth={1.7} />
     : <Search size={15} strokeWidth={1.7} />;
-}
+});
 
 function Sidebar(props: Props) {
   const [dragged, setDragged] = useState<string | null>(null);
