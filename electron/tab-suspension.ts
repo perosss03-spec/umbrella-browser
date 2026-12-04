@@ -27,7 +27,7 @@ export function shouldSuspendTab(tab: SuspendableTab, activeTabId: string, minut
 export function tabsToSuspendForMemory<T extends SuspendableTab>(tabs: T[], activeTabId: string, limit: number): T[] {
   if (limit <= 0) return [];
   return tabs
-    .filter((tab) => tab.id !== activeTabId && !tab.incognito && !tab.loading && !tab.audible && isSafeWebUrl(tab.url))
-    .sort((left, right) => (left.inactiveSince ?? 0) - (right.inactiveSince ?? 0))
+    .filter((tab) => tab.id !== activeTabId && !tab.incognito && !tab.loading && !tab.audible && tab.inactiveSince !== null && isSafeWebUrl(tab.url))
+    .sort((left, right) => left.inactiveSince - right.inactiveSince)
     .slice(0, limit);
 }
