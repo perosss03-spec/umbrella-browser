@@ -2142,7 +2142,7 @@ registerAppIpcHandler('backup:import', async (event) => {
   const source = selected.filePaths[0];
   if (selected.canceled || !source) return { ok: false, message: 'Importazione annullata.' };
 
-  const { mergeImportedSettings, parseBackup } = await import('./backup');
+  const { mergeImportedSettings, mergeImportedStartPageShortcuts, parseBackup, sanitizeImportedBookmarks, sanitizeImportedHistory } = await import('./backup');
   logStartupTiming('backup module loaded');
   let backup: import('./backup').UmbrellaBackup;
   try {
@@ -2152,31 +2152,34 @@ registerAppIpcHandler('backup:import', async (event) => {
     return { ok: false, message };
   }
 
+  const importedBookmarks = sanitizeImportedBookmarks(backup.bookmarks);
   const bookmarkIds = new Set(database.bookmarks.map((item) => item.id));
-  for (const item of backup.bookmarks) {
-    const bookmark = item as Bookmark;
-    if (typeof bookmark?.id === 'string' && typeof bookmark.url === 'string' && !bookmarkIds.has(bookmark.id)) {
-      database.bookmarks.push(bookmark);
-      bookmarkIds.add(bookmark.id);
-    }
+  let importedBookmarkCount = 0;
+  for (const bookmark of importedBookmarks) {
+    if (bookmarkIds.has(bookmark.id)) continue;
+    database.bookmarks.push(bookmark);
+    bookmarkIds.add(bookmark.id);
+    importedBookmarkCount += 1;
   }
+
+  const importedHistory = sanitizeImportedHistory(backup.history);
   const historyIds = new Set(database.history.map((item) => item.id));
-  for (const item of backup.history) {
-    const visit = item as Visit;
-    if (typeof visit?.id === 'string' && typeof visit.url === 'string' && !historyIds.has(visit.id)) {
-      database.history.push(visit);
-      historyIds.add(visit.id);
-    }
+  let importedHistoryCount = 0;
+  for (const visit of importedHistory) {
+    if (historyIds.has(visit.id)) continue;
+    database.history.push(visit);
+    historyIds.add(visit.id);
+    importedHistoryCount += 1;
   }
   touchHistory();
-  const shortcutIds = new Set(database.startPageShortcuts.map((item) => item.id));
-  for (const item of backup.startPageShortcuts) {
-    const shortcut = item as StartPageShortcut;
-    if (typeof shortcut?.id === 'string' && typeof shortcut.url === 'string' && !shortcutIds.has(shortcut.id)) {
-      database.startPageShortcuts.push(shortcut);
-      shortcutIds.add(shortcut.id);
-    }
-  }
+
+  const previousShortcutCount = database.startPageShortcuts.length;
+  database.startPageShortcuts = mergeImportedStartPageShortcuts(
+    database.startPageShortcuts,
+    backup.startPageShortcuts
+  );
+  const importedShortcutCount = Math.max(0, database.startPageShortcuts.length - previousShortcutCount);
+
   database.settings = mergeImportedSettings(
     database.settings as unknown as Record<string, unknown>,
     backup.settings
@@ -2200,7 +2203,7 @@ registerAppIpcHandler('backup:import', async (event) => {
   emitState();
   return {
     ok: true,
-    message: `Backup importato: ${backup.bookmarks.length} preferiti, ${backup.history.length} voci di cronologia, ${importedProfiles} profili VPN.${vpnImportWarning ? ` Avviso: ${vpnImportWarning}` : ''}`
+    message: `Backup importato: ${importedBookmarkCount} preferiti, ${importedHistoryCount} voci di cronologia, ${importedShortcutCount} scorciatoie e ${importedProfiles} profili VPN.${vpnImportWarning ? ` Avviso: ${vpnImportWarning}` : ''}`
   };
 });
 
