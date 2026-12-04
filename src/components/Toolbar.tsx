@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import {
   ArrowDownToLine, ArrowLeft, ArrowRight, Bookmark, Gauge, Globe2, LockKeyhole, MoreVertical,
   PanelLeft, Puzzle, RotateCw, Shield, ShieldCheck, ShieldOff, Square, X, Minus
@@ -205,3 +205,5 @@ export default function Toolbar(props: Props) {
     </header>
   );
 }
+
+export default memo(Toolbar);
