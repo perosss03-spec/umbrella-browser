@@ -23,7 +23,7 @@ import { effectiveTabSuspendMinutes, shouldSuspendTab, tabsToSuspendForMemory } 
 import { hasTabPatchChanged } from './tab-state';
 import { nextWorkspaceTabId, preferredWorkspaceTabId, tabsForWorkspace } from './tab-workspaces';
 import { isValidDiscordClientId } from './discord-presence-settings';
-import { flushDatabaseSaveSync, getDatabase, getDatabaseLoadWarning, getDataDirectory, loadDatabase, saveDatabase, type Bookmark, type PersistedTab, type SitePermissionName, type StartPageShortcut, type Visit } from './storage';
+import { flushDatabaseSave, getDatabase, getDatabaseLoadWarning, getDataDirectory, loadDatabase, saveDatabase, type Bookmark, type PersistedTab, type SitePermissionName, type StartPageShortcut, type Visit } from './storage';
 import { isSafeWebUrl, resolveNavigation } from './navigation';
 import { externalLaunchScheme, isLaunchableExternalProtocol } from './external-protocols';
 import { classifyPopupRedirect, isBlankPopupUrl, shouldOpenInPopup } from './popups';
@@ -2842,7 +2842,7 @@ registerAppIpcHandler('app:uninstall', async () => {
 
   database.settings.onboardingCompleted = false;
   saveDatabase();
-  flushDatabaseSaveSync();
+  await flushDatabaseSave();
   const error = await shell.openPath(uninstallerPath);
   if (error) {
     console.error('[Umbrella] Could not launch the uninstaller:', error);
@@ -2964,7 +2964,7 @@ async function rearmOnboardingAfterUninstall() {
 
   database.settings.onboardingCompleted = false;
   saveDatabase();
-  flushDatabaseSaveSync();
+  await flushDatabaseSave();
   try {
     await execFileAsync('reg.exe', ['delete', key, '/v', 'PendingOnboarding', '/f'], {
       windowsHide: true,
@@ -3012,8 +3012,14 @@ app.whenReady().then(async () => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   nativeTheme.on('updated', emitState);
 });
-app.on('before-quit', () => {
+let finalDatabaseFlushStarted = false;
+let finalDatabaseFlushCompleted = false;
+app.on('before-quit', (event) => {
   isAppQuitting = true;
+  if (finalDatabaseFlushCompleted) return;
+  event.preventDefault();
+  if (finalDatabaseFlushStarted) return;
+  finalDatabaseFlushStarted = true;
   if (tabSuspensionTimer) clearInterval(tabSuspensionTimer);
   if (blockedRequestUpdateTimer) clearTimeout(blockedRequestUpdateTimer);
   if (adBlockerStartupTimer) { clearTimeout(adBlockerStartupTimer); adBlockerStartupTimer = null; }
@@ -3021,8 +3027,15 @@ app.on('before-quit', () => {
   if (permissionRequestSweepTimer) clearInterval(permissionRequestSweepTimer);
   denyPendingPermissions(pendingPermissionRequests.drain());
   persistSession();
-  flushDatabaseSaveSync();
   discordPresenceGeneration += 1;
   if (discordPresence) void discordPresence.dispose();
+  void flushDatabaseSave().then(() => {
+    finalDatabaseFlushCompleted = true;
+    app.quit();
+  }).catch((error: unknown) => {
+    console.error('[Umbrella] Could not finish the final database save:', error);
+    finalDatabaseFlushCompleted = true;
+    app.quit();
+  });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
