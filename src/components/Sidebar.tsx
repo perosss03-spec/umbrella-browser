@@ -69,7 +69,7 @@ function Sidebar(props: Props) {
               onTabContextMenu(tab.id, event.clientX, event.clientY);
             }}
             onAuxClick={(event) => {
-              if (event.button === 1 && activeTabId === tab.id) { event.preventDefault(); onCloseTab(tab.id); }
+              if (event.button === 1) { event.preventDefault(); onCloseTab(tab.id); }
             }}
             onDragStart={(event) => { setDragged(tab.id); event.dataTransfer.setData('text/plain', tab.id); event.dataTransfer.effectAllowed = 'move'; }}
             onDragOver={(event) => event.preventDefault()}
