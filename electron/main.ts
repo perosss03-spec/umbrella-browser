@@ -23,7 +23,7 @@ import { effectiveTabSuspendMinutes, shouldSuspendTab, tabsToSuspendForMemory } 
 import { hasTabPatchChanged } from './tab-state';
 import { nextWorkspaceTabId, preferredWorkspaceTabId, tabsForWorkspace } from './tab-workspaces';
 import { isValidDiscordClientId } from './discord-presence-settings';
-import { flushDatabaseSave, getDatabase, getDatabaseLoadWarning, getDataDirectory, loadDatabase, saveDatabase, type Bookmark, type PersistedTab, type SitePermissionName, type StartPageShortcut, type Visit } from './storage';
+import { flushDatabaseSave, getDatabase, getDatabaseLoadWarning, getDataDirectory, isDatabaseWritable, loadDatabase, saveDatabase, type Bookmark, type PersistedTab, type SitePermissionName, type StartPageShortcut, type Visit } from './storage';
 import { isSafeWebUrl, resolveNavigation } from './navigation';
 import { externalLaunchScheme, isLaunchableExternalProtocol } from './external-protocols';
 import { classifyPopupRedirect, isBlankPopupUrl, shouldOpenInPopup } from './popups';
@@ -2142,48 +2142,108 @@ registerAppIpcHandler('backup:import', async (event) => {
   const source = selected.filePaths[0];
   if (selected.canceled || !source) return { ok: false, message: 'Importazione annullata.' };
 
-  const { mergeImportedSettings, mergeImportedStartPageShortcuts, parseBackup, sanitizeImportedBookmarks, sanitizeImportedHistory } = await import('./backup');
+  const {
+    isBackupFileSizeSupported,
+    mergeImportedSettings,
+    mergeImportedStartPageShortcuts,
+    parseBackup,
+    sanitizeImportedBookmarks,
+    sanitizeImportedHistory
+  } = await import('./backup');
   logStartupTiming('backup module loaded');
+
   let backup: import('./backup').UmbrellaBackup;
   try {
-    backup = parseBackup(readFileSync(source, 'utf8'), (payload) => safeStorage.decryptString(Buffer.from(payload, 'base64')));
+    const fileInfo = statSync(source);
+    if (!fileInfo.isFile()) return { ok: false, message: 'Seleziona un file di backup valido.' };
+    if (!isBackupFileSizeSupported(fileInfo.size)) {
+      return { ok: false, message: 'Il file di backup supera il limite di 64 MB.' };
+    }
+    backup = parseBackup(readFileSync(source, 'utf8'), (payload) =>
+      safeStorage.decryptString(Buffer.from(payload, 'base64'))
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Il backup non è leggibile.';
     return { ok: false, message };
   }
 
-  const importedBookmarks = sanitizeImportedBookmarks(backup.bookmarks);
-  const bookmarkIds = new Set(database.bookmarks.map((item) => item.id));
+  if (!isDatabaseWritable()) {
+    return {
+      ok: false,
+      message: 'Il database locale è protetto perché non è stato possibile conservare una copia di recupero. L’importazione è stata annullata per evitare di perdere dati.'
+    };
+  }
+
+  // Build the complete next state first. No live data is changed until the
+  // backup has been validated and the merged snapshot is ready to persist.
+  const originalBookmarks = database.bookmarks;
+  const originalHistory = database.history;
+  const originalShortcuts = database.startPageShortcuts;
+  const originalSettings = database.settings;
+
+  const nextBookmarks = [...originalBookmarks];
+  const bookmarkIds = new Set(nextBookmarks.map((item) => item.id));
   let importedBookmarkCount = 0;
-  for (const bookmark of importedBookmarks) {
+  for (const bookmark of sanitizeImportedBookmarks(backup.bookmarks)) {
     if (bookmarkIds.has(bookmark.id)) continue;
-    database.bookmarks.push(bookmark);
+    nextBookmarks.push(bookmark);
     bookmarkIds.add(bookmark.id);
     importedBookmarkCount += 1;
   }
 
+  const nextHistoryCandidates = [...originalHistory];
+  const existingHistoryIds = new Set(originalHistory.map((item) => item.id));
+  const historyIds = new Set(existingHistoryIds);
   const importedHistory = sanitizeImportedHistory(backup.history);
-  const historyIds = new Set(database.history.map((item) => item.id));
-  let importedHistoryCount = 0;
   for (const visit of importedHistory) {
     if (historyIds.has(visit.id)) continue;
-    database.history.push(visit);
+    nextHistoryCandidates.push(visit);
     historyIds.add(visit.id);
-    importedHistoryCount += 1;
   }
-  touchHistory();
+  const nextHistory = nextHistoryCandidates
+    .sort((a, b) => b.visitedAt - a.visitedAt)
+    .slice(0, 5000);
+  const retainedHistoryIds = new Set(nextHistory.map((visit) => visit.id));
+  const importedHistoryCount = importedHistory.filter((visit) =>
+    !existingHistoryIds.has(visit.id) && retainedHistoryIds.has(visit.id)
+  ).length;
 
-  const previousShortcutCount = database.startPageShortcuts.length;
-  database.startPageShortcuts = mergeImportedStartPageShortcuts(
-    database.startPageShortcuts,
-    backup.startPageShortcuts
-  );
-  const importedShortcutCount = Math.max(0, database.startPageShortcuts.length - previousShortcutCount);
+  const existingShortcutIds = new Set(originalShortcuts.map((shortcut) => shortcut.id));
+  const nextShortcuts = mergeImportedStartPageShortcuts(originalShortcuts, backup.startPageShortcuts);
+  const importedShortcutCount = nextShortcuts.filter((shortcut) =>
+    !existingShortcutIds.has(shortcut.id)
+  ).length;
 
-  database.settings = mergeImportedSettings(
-    database.settings as unknown as Record<string, unknown>,
+  const nextSettings = mergeImportedSettings(
+    originalSettings as unknown as Record<string, unknown>,
     backup.settings
   ) as unknown as AppSettings;
+
+  database.bookmarks = nextBookmarks;
+  database.history = nextHistory;
+  database.startPageShortcuts = nextShortcuts;
+  database.settings = nextSettings;
+  saveDatabase();
+
+  try {
+    await flushDatabaseSave();
+  } catch (error) {
+    // Restore the in-memory state as well. The writer keeps the last valid
+    // database file intact when an atomic replacement fails.
+    database.bookmarks = originalBookmarks;
+    database.history = originalHistory;
+    database.startPageShortcuts = originalShortcuts;
+    database.settings = originalSettings;
+    saveDatabase();
+    console.error('[Umbrella] Could not persist imported backup data:', error);
+    return {
+      ok: false,
+      message: 'Non è stato possibile salvare il backup importato. I dati precedenti sono stati mantenuti.'
+    };
+  }
+
+  touchHistory();
+  nativeTheme.themeSource = database.settings.theme;
 
   let importedProfiles = 0;
   let vpnImportWarning = '';
@@ -2191,7 +2251,7 @@ registerAppIpcHandler('backup:import', async (event) => {
     try {
       importedProfiles = await getVpnManager().importProfilesFromBackup(backup.vpnProfiles);
       if (importedProfiles < backup.vpnProfiles.length) {
-        vpnImportWarning = `${backup.vpnProfiles.length - importedProfiles} profili VPN non validi o non importabili sono stati saltati.`;
+        vpnImportWarning = `${backup.vpnProfiles.length - importedProfiles} profili VPN non validi, non leggibili o già presenti sono stati saltati.`;
       }
     } catch (error) {
       console.error('[Umbrella] Could not import VPN profiles from the backup:', error);
@@ -2199,7 +2259,6 @@ registerAppIpcHandler('backup:import', async (event) => {
     }
   }
 
-  saveDatabase();
   emitState();
   return {
     ok: true,
