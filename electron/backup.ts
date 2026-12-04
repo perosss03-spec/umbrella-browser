@@ -6,6 +6,8 @@
 export const BACKUP_FORMAT = 'umbrella-backup';
 export const BACKUP_VERSION = 1;
 
+import { normalizeStartPageShortcuts } from './start-page-shortcuts';
+
 export type BackupVpnProfile = {
   name: string;
   config: string;
@@ -67,13 +69,15 @@ export function parseBackup(raw: string, decrypt: (payload: string) => string): 
     throw new Error('Il backup non contiene dati cifrati.');
   }
   const payload = JSON.parse(decrypt(envelope.encrypted)) as unknown;
-  if (!isRecord(payload) || payload.format !== BACKUP_FORMAT) {
+  if (!isRecord(payload) || payload.format !== BACKUP_FORMAT || payload.version !== BACKUP_VERSION) {
     throw new Error('Il contenuto del backup non è valido.');
   }
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
-    createdAt: typeof payload.createdAt === 'number' ? payload.createdAt : Date.now(),
+    createdAt: typeof payload.createdAt === 'number' && Number.isFinite(payload.createdAt) && payload.createdAt >= 0
+      ? payload.createdAt
+      : Date.now(),
     settings: isRecord(payload.settings) ? payload.settings : {},
     bookmarks: asArray(payload.bookmarks),
     history: asArray(payload.history),
@@ -98,4 +102,64 @@ export function mergeImportedSettings<T extends Record<string, unknown>>(current
     }
   }
   return merged as T;
+}
+
+
+type ImportedBookmarkRecord = { id: string; title: string; url: string; createdAt: number };
+type ImportedHistoryRecord = { id: string; title: string; url: string; visitedAt: number };
+
+function safeImportedHttpUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim() || value.length > 2048) return null;
+  try {
+    const url = new URL(value.trim());
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function validImportedId(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 128;
+}
+
+export function sanitizeImportedBookmarks(items: unknown[]): ImportedBookmarkRecord[] {
+  const result: ImportedBookmarkRecord[] = [];
+  const ids = new Set<string>();
+  for (const item of items) {
+    if (!isRecord(item) || !validImportedId(item.id)
+      || typeof item.title !== 'string' || !item.title.trim()
+      || typeof item.createdAt !== 'number' || !Number.isFinite(item.createdAt) || item.createdAt < 0) continue;
+    const url = safeImportedHttpUrl(item.url);
+    const id = item.id.trim();
+    if (!url || ids.has(id)) continue;
+    result.push({ id, title: item.title.trim().slice(0, 256), url, createdAt: item.createdAt });
+    ids.add(id);
+  }
+  return result;
+}
+
+export function sanitizeImportedHistory(items: unknown[]): ImportedHistoryRecord[] {
+  const result: ImportedHistoryRecord[] = [];
+  const ids = new Set<string>();
+  for (const item of items) {
+    if (!isRecord(item) || !validImportedId(item.id)
+      || typeof item.title !== 'string'
+      || typeof item.visitedAt !== 'number' || !Number.isFinite(item.visitedAt) || item.visitedAt < 0) continue;
+    const url = safeImportedHttpUrl(item.url);
+    const id = item.id.trim();
+    if (!url || ids.has(id)) continue;
+    result.push({ id, title: item.title.trim().slice(0, 256), url, visitedAt: item.visitedAt });
+    ids.add(id);
+  }
+  return result;
+}
+
+// Keep existing shortcuts first, then import only normalized, safe HTTP(S)
+// entries. The shared normalizer enforces the four-shortcut limit and dedupes.
+export function mergeImportedStartPageShortcuts(current: unknown[], imported: unknown[]) {
+  const safeEntries = [...current, ...imported].filter((item) =>
+    isRecord(item) && safeImportedHttpUrl(item.url) !== null
+  );
+  return normalizeStartPageShortcuts(safeEntries);
 }
