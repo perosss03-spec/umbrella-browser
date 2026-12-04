@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBackup, mergeImportedSettings, mergeImportedStartPageShortcuts, parseBackup, sanitizeImportedBookmarks, sanitizeImportedHistory, serializeBackup } from './backup.ts';
+import { createBackup, isBackupFileSizeSupported, MAX_BACKUP_FILE_BYTES, mergeImportedSettings, mergeImportedStartPageShortcuts, parseBackup, sanitizeImportedBookmarks, sanitizeImportedHistory, serializeBackup } from './backup.ts';
 
 // In the app these come from Electron safeStorage; here they only prove the
 // format round-trips, so base64 is enough.
@@ -109,4 +109,16 @@ test('merges imported shortcuts safely, deduplicates and keeps the four-item lim
     { id: 's3', title: 'Three', url: 'https://three.example/' },
     { id: 's4', title: 'Four', url: 'https://four.example/' }
   ]);
+});
+
+test('enforces the documented 64 MB backup file limit', () => {
+  assert.equal(isBackupFileSizeSupported(0), true);
+  assert.equal(isBackupFileSizeSupported(MAX_BACKUP_FILE_BYTES), true);
+  assert.equal(isBackupFileSizeSupported(MAX_BACKUP_FILE_BYTES + 1), false);
+  assert.equal(isBackupFileSizeSupported(-1), false);
+  assert.equal(isBackupFileSizeSupported(Number.POSITIVE_INFINITY), false);
+  assert.throws(
+    () => parseBackup('x'.repeat(MAX_BACKUP_FILE_BYTES + 1), decrypt),
+    /supera il limite di 64 MB/
+  );
 });

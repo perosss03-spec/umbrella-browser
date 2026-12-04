@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -220,6 +220,15 @@ function escapePowerShellString(value: string) {
 function safeProfileName(value: string) {
   const name = basename(value).replace(/\.conf$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();
   return (name || 'Profilo WireGuard').slice(0, 60);
+}
+
+function wireGuardConfigFingerprint(config: string) {
+  const normalized = config.replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#') && !line.startsWith(';'))
+    .join('\n');
+  return createHash('sha256').update(normalized).digest('hex');
 }
 
 export class WireGuardVpnManager {
@@ -512,11 +521,23 @@ export class WireGuardVpnManager {
       throw new Error('La crittografia del sistema non è disponibile: impossibile importare in sicurezza i profili VPN.');
     }
     await this.ensureDirectories();
+    const knownFingerprints = new Set<string>();
+    for (const existing of await this.listProfilesInternal()) {
+      try {
+        knownFingerprints.add(wireGuardConfigFingerprint(await this.readStoredProfileConfig(existing)));
+      } catch {
+        // A profile that cannot be read is not a reason to block other imports.
+      }
+    }
+
     let imported = 0;
     for (const item of profiles) {
       if (!item || typeof item.name !== 'string' || typeof item.config !== 'string') continue;
       try {
         const parsed = parseWireGuardConfig(item.config);
+        const fingerprint = wireGuardConfigFingerprint(item.config);
+        if (knownFingerprints.has(fingerprint)) continue;
+
         const id = randomUUID();
         const name = safeProfileName(item.name);
         const metadata: VpnProfileInfo = {
@@ -537,6 +558,7 @@ export class WireGuardVpnManager {
           await fs.rm(configPath, { force: true });
           throw error;
         }
+        knownFingerprints.add(fingerprint);
         imported += 1;
       } catch {
         // Skip invalid profiles without aborting the import of bookmarks/history.
