@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { getExtensionIconDataUrl } from './extension-assets.ts';
+import { clearExtensionIconDataUrlCache, getExtensionIconDataUrl } from './extension-assets.ts';
 
 function withExtensionDirectory(run: (directory: string, parent: string) => void) {
   const parent = mkdtempSync(join(tmpdir(), 'umbrella-extension-assets-'));
@@ -85,6 +85,24 @@ test('ignores unsupported file types and icons larger than 512 KiB', () => {
     });
 
     assert.equal(getExtensionIconDataUrl(directory), undefined);
+  });
+});
+
+
+test('caches extension icons until the owning extension is invalidated', () => {
+  withExtensionDirectory((directory) => {
+    writeFileSync(join(directory, 'icon.png'), 'first icon');
+    writeManifest(directory, { icons: { '128': 'icon.png' } });
+
+    const first = getExtensionIconDataUrl(directory);
+    writeFileSync(join(directory, 'icon.png'), 'updated icon');
+
+    assert.equal(getExtensionIconDataUrl(directory), first);
+    clearExtensionIconDataUrlCache(directory);
+    assert.equal(
+      getExtensionIconDataUrl(directory),
+      `data:image/png;base64,${Buffer.from('updated icon').toString('base64')}`
+    );
   });
 });
 
