@@ -40,6 +40,14 @@ test('history view refreshes when history count or newest entry changes', () => 
   })), false);
 });
 
+test('history view refreshes when visible history changes without changing count or newest id', () => {
+  const state = createState();
+  const next = createState({
+    history: [{ ...state.history[0], title: 'Updated title' }]
+  });
+  assert.equal(isSameManagerPanelState('history', state, next), false);
+});
+
 test('downloads and extensions views track only their own collections', () => {
   const state = createState();
   assert.equal(isSameManagerPanelState('downloads', state, createState({ extensions: [] })), true);
