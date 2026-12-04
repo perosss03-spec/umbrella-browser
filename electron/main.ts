@@ -2474,11 +2474,24 @@ registerAppIpcHandler('browser:import-profile', async (_event, payload: {
     const { importBrowserProfile } = await import('./browser-import');
     logStartupTiming('browser import module loaded');
     const extracted = importBrowserProfile(payload.browserId, payload.profileId, payload.options);
-    const existingBookmarks = new Set(database.bookmarks.map((bookmark) => bookmark.url));
+    logStartupTiming('browser import module loaded');
+    if (!isDatabaseWritable()) {
+      return {
+        ok: false, bookmarksImported: 0, historyImported: 0,
+        browserName: extracted.browserName, profileName: extracted.profileName,
+        warnings: extracted.warnings,
+        message: 'Il database locale è protetto e non può salvare nuovi dati. L’importazione è stata annullata.'
+      };
+    }
+
+    const originalBookmarks = database.bookmarks;
+    const originalHistory = database.history;
+    const nextBookmarks = [...originalBookmarks];
+    const existingBookmarks = new Set(nextBookmarks.map((bookmark) => bookmark.url));
     let bookmarksImported = 0;
     for (const item of extracted.bookmarks) {
       if (!isSafeWebUrl(item.url) || existingBookmarks.has(item.url)) continue;
-      database.bookmarks.push({
+      nextBookmarks.push({
         id: randomUUID(),
         title: String(item.title || item.url).slice(0, 160),
         url: item.url,
@@ -2488,26 +2501,48 @@ registerAppIpcHandler('browser:import-profile', async (_event, payload: {
       bookmarksImported += 1;
     }
 
-    const existingVisits = new Set(database.history.map((visit) => `${visit.url}|${visit.visitedAt}`));
-    let historyImported = 0;
+    const nextHistoryCandidates = [...originalHistory];
+    const existingVisits = new Set(originalHistory.map((visit) => `${visit.url}|${visit.visitedAt}`));
+    const candidateHistoryIds: string[] = [];
     for (const item of extracted.history) {
       if (!isSafeWebUrl(item.url) || !Number.isFinite(item.visitedAt) || item.visitedAt <= 0 || item.visitedAt > Date.now() + 60_000) continue;
       const key = `${item.url}|${item.visitedAt}`;
       if (existingVisits.has(key)) continue;
-      database.history.push({
-        id: randomUUID(),
+      const id = randomUUID();
+      nextHistoryCandidates.push({
+        id,
         title: String(item.title || item.url).slice(0, 160),
         url: item.url,
         visitedAt: item.visitedAt
       });
+      candidateHistoryIds.push(id);
       existingVisits.add(key);
-      historyImported += 1;
     }
+    const nextHistory = nextHistoryCandidates
+      .sort((a, b) => b.visitedAt - a.visitedAt)
+      .slice(0, 5000);
+    const retainedHistoryIds = new Set(nextHistory.map((visit) => visit.id));
+    const historyImported = candidateHistoryIds.filter((id) => retainedHistoryIds.has(id)).length;
+
     if (bookmarksImported || historyImported) {
-      database.history.sort((a, b) => b.visitedAt - a.visitedAt);
-      database.history = database.history.slice(0, 5000);
-      touchHistory();
+      database.bookmarks = nextBookmarks;
+      database.history = nextHistory;
       saveDatabase();
+      try {
+        await flushDatabaseSave();
+      } catch (error) {
+        database.bookmarks = originalBookmarks;
+        database.history = originalHistory;
+        saveDatabase();
+        console.error('[Umbrella] Could not persist imported browser data:', error);
+        return {
+          ok: false, bookmarksImported: 0, historyImported: 0,
+          browserName: extracted.browserName, profileName: extracted.profileName,
+          warnings: [...extracted.warnings, 'Il database non ha accettato il salvataggio: i dati precedenti sono stati mantenuti.'],
+          message: 'Importazione annullata perché non è stato possibile salvare i dati.'
+        };
+      }
+      touchHistory();
       emitState();
     }
     const importedSomething = bookmarksImported > 0 || historyImported > 0;
