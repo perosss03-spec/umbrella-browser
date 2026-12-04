@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
-import { drainPendingDatabaseWrites } from './database-save';
+import { createPendingDatabaseWriteDrainer } from './database-save';
 import { join } from 'node:path';
 import {
   DEFAULT_ACCENT_COLOR,
@@ -233,6 +233,7 @@ const SAVE_DEBOUNCE_MS = 400;
 let saveTimer: NodeJS.Timeout | null = null;
 let pendingSave = false;
 let writeChain: Promise<void> = Promise.resolve();
+const drainDatabaseWrites = createPendingDatabaseWriteDrainer();
 
 function databasePayload() { return JSON.stringify(database); }
 
@@ -246,7 +247,7 @@ export function saveDatabase() {
 
 export function flushDatabaseSave(): Promise<void> {
   if (databasePersistenceBlocked) return writeChain;
-  return drainPendingDatabaseWrites(
+  return drainDatabaseWrites(
     () => pendingSave,
     async () => {
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
