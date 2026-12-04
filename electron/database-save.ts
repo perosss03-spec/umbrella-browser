@@ -6,3 +6,22 @@ export async function drainPendingDatabaseWrites(
     await flushOneWrite();
   } while (hasPendingWrite());
 }
+
+export function createPendingDatabaseWriteDrainer() {
+  let activeDrain: Promise<void> | null = null;
+
+  return (
+    hasPendingWrite: () => boolean,
+    flushOneWrite: () => Promise<void>
+  ): Promise<void> => {
+    if (activeDrain) return activeDrain;
+
+    const draining = drainPendingDatabaseWrites(hasPendingWrite, flushOneWrite);
+    let coordinated: Promise<void>;
+    coordinated = draining.finally(() => {
+      if (activeDrain === coordinated) activeDrain = null;
+    });
+    activeDrain = coordinated;
+    return coordinated;
+  };
+};
