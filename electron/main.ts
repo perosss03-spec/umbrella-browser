@@ -2964,7 +2964,7 @@ async function rearmOnboardingAfterUninstall() {
 
   database.settings.onboardingCompleted = false;
   saveDatabase();
-  flushDatabaseSaveSync();
+  await flushDatabaseSave();
   try {
     await execFileAsync('reg.exe', ['delete', key, '/v', 'PendingOnboarding', '/f'], {
       windowsHide: true,
