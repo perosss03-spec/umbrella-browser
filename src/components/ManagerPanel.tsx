@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight, Bookmark, Check, Clock3, Download, ExternalLink, FileDown, FileUp, FolderOpen,
   Gauge, ImagePlus, Info, Keyboard, Palette, Pause, Play, Puzzle, RefreshCw, Search, Settings,
@@ -21,6 +21,7 @@ import BackupCard from './BackupCard';
 import ColorPicker from './ColorPicker';
 import LanguageSelect from './LanguageSelect';
 import { translate } from '../i18n';
+import { isSameManagerPanelState } from '../manager-panel-state';
 
 type Panel = 'bookmarks' | 'history' | 'downloads' | 'extensions' | 'settings';
 type SettingsSection = 'appearance' | 'privacy' | 'performance' | 'default-browser' | 'startup' | 'downloads' | 'data' | 'about';
@@ -66,7 +67,7 @@ function SettingCardTitle({ icon: Icon, children }: { icon: typeof Bookmark; chi
   return <h3 className="settings-card-heading"><span><Icon size={15} /></span>{children}</h3>;
 }
 
-export default function ManagerPanel({ panel, state, onOpen, onOpenInNewTab, onSearchHistory, onSettings, onClearHistory, onChooseWallpaper, onResetWallpaper, onAddExtension, onInstallStoreExtension, onSetExtensionEnabled, onRemoveExtension, onOpenBrowserImport, onOpenAppearance, onOpenExtensions }: Props) {
+function ManagerPanel({ panel, state, onOpen, onOpenInNewTab, onSearchHistory, onSettings, onClearHistory, onChooseWallpaper, onResetWallpaper, onAddExtension, onInstallStoreExtension, onSetExtensionEnabled, onRemoveExtension, onOpenBrowserImport, onOpenAppearance, onOpenExtensions }: Props) {
   const t = (text: string) => translate(state.settings.language, text);
   const [search, setSearch] = useState('');
   const [history, setHistory] = useState<BrowserState['history']>(state.history);
@@ -504,3 +505,27 @@ export default function ManagerPanel({ panel, state, onOpen, onOpenInNewTab, onS
 function Empty({ icon, title, detail }: { icon: ReactNode; title: string; detail: string }) {
   return <div className="empty-state"><span>{icon}</span><strong>{title}</strong><p>{detail}</p></div>;
 }
+
+function areManagerPanelPropsEqual(previous: Props, next: Props) {
+  if (
+    previous.panel !== next.panel ||
+    previous.onOpen !== next.onOpen ||
+    previous.onOpenInNewTab !== next.onOpenInNewTab ||
+    previous.onSearchHistory !== next.onSearchHistory ||
+    previous.onSettings !== next.onSettings ||
+    previous.onClearHistory !== next.onClearHistory ||
+    previous.onChooseWallpaper !== next.onChooseWallpaper ||
+    previous.onResetWallpaper !== next.onResetWallpaper ||
+    previous.onAddExtension !== next.onAddExtension ||
+    previous.onInstallStoreExtension !== next.onInstallStoreExtension ||
+    previous.onSetExtensionEnabled !== next.onSetExtensionEnabled ||
+    previous.onRemoveExtension !== next.onRemoveExtension ||
+    previous.onOpenBrowserImport !== next.onOpenBrowserImport ||
+    previous.onOpenAppearance !== next.onOpenAppearance ||
+    previous.onOpenExtensions !== next.onOpenExtensions
+  ) return false;
+
+  return isSameManagerPanelState(previous.panel, previous.state, next.state);
+}
+
+export default memo(ManagerPanel, areManagerPanelPropsEqual);
