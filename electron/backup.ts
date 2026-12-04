@@ -6,7 +6,7 @@
 export const BACKUP_FORMAT = 'umbrella-backup';
 export const BACKUP_VERSION = 1;
 
-import { normalizeStartPageShortcuts } from './start-page-shortcuts';
+import { normalizeStartPageShortcuts } from './start-page-shortcuts.ts';
 
 export type BackupVpnProfile = {
   name: string;
