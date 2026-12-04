@@ -20,6 +20,7 @@ import {
 import type { SidebarItemVisibility, StartPageClockPosition, StartPageSearchIcon, ToolbarItemVisibility } from './customization-settings';
 import { migrateStartPageShortcuts, type StartPageShortcut } from './start-page-shortcuts';
 import { preserveCorruptDatabase } from './database-recovery';
+import { sanitizePersistedBookmarks, sanitizePersistedExtensions, sanitizePersistedHistory, sanitizePersistedTabs } from './database-validation';
 import { isLanguageCode, type LanguageCode } from './languages';
 
 export type { SidebarItemVisibility, StartPageClockPosition, StartPageSearchIcon, ToolbarItemVisibility } from './customization-settings';
@@ -189,8 +190,11 @@ export function loadDatabase() {
         ...parsed,
         version: DATABASE_VERSION,
         onboardingRevision: ONBOARDING_REVISION,
+        bookmarks: sanitizePersistedBookmarks(parsed.bookmarks),
+        history: sanitizePersistedHistory(parsed.history),
         startPageShortcuts,
-        extensions: Array.isArray(parsed.extensions) ? parsed.extensions : [],
+        lastSession: sanitizePersistedTabs(parsed.lastSession),
+        extensions: sanitizePersistedExtensions(parsed.extensions),
         adBlockStats: sanitizeAdBlockStats(parsed.adBlockStats),
         settings
       };
