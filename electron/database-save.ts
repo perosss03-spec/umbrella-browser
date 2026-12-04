@@ -7,6 +7,7 @@ export async function drainPendingDatabaseWrites(
   } while (hasPendingWrite());
 }
 
+// Timer and shutdown callers share one drain so every caller awaits the same queued writes.
 export function createPendingDatabaseWriteDrainer() {
   let activeDrain: Promise<void> | null = null;
 
@@ -24,4 +25,4 @@ export function createPendingDatabaseWriteDrainer() {
     activeDrain = coordinated;
     return coordinated;
   };
-};
+}
