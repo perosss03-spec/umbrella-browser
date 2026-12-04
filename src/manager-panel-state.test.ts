@@ -27,6 +27,7 @@ test('bookmarks view ignores unrelated downloads and tab events', () => {
   const state = createState();
   const next = createState({
     tabs: [{ id: 'tab-2' } as BrowserState['tabs'][number]],
+    bookmarks: state.bookmarks,
     downloads: [{ id: 'd2' } as BrowserState['downloads'][number]]
   });
   assert.equal(isSameManagerPanelState('bookmarks', state, next), true);
@@ -50,21 +51,29 @@ test('history view refreshes when visible history changes without changing count
 
 test('downloads and extensions views track only their own collections', () => {
   const state = createState();
-  assert.equal(isSameManagerPanelState('downloads', state, createState({ extensions: [] })), true);
+  assert.equal(isSameManagerPanelState('downloads', state, createState({ downloads: state.downloads })), true);
   assert.equal(isSameManagerPanelState('downloads', state, createState({ downloads: [] })), false);
-  assert.equal(isSameManagerPanelState('extensions', state, createState({ downloads: [] })), true);
+  assert.equal(isSameManagerPanelState('extensions', state, createState({ extensions: state.extensions })), true);
   assert.equal(isSameManagerPanelState('extensions', state, createState({ extensions: [] })), false);
 });
 
 test('settings view updates for settings, wallpaper, version and ad blocker status', () => {
   const state = createState();
-  assert.equal(isSameManagerPanelState('settings', state, createState({ downloads: [] })), true);
+  const unchangedSettings = {
+    settings: state.settings,
+    wallpaperUrl: state.wallpaperUrl,
+    version: state.version,
+    adBlockReady: state.adBlockReady,
+    adBlockError: state.adBlockError
+  };
+  assert.equal(isSameManagerPanelState('settings', state, createState({ ...unchangedSettings, downloads: [] })), true);
   assert.equal(isSameManagerPanelState('settings', state, createState({
+    ...unchangedSettings,
     settings: { language: 'it', theme: 'light' } as BrowserState['settings']
   })), false);
-  assert.equal(isSameManagerPanelState('settings', state, createState({ wallpaperUrl: 'file:///wallpaper.jpg' })), false);
-  assert.equal(isSameManagerPanelState('settings', state, createState({ version: '0.5.0-dev.2' })), false);
-  assert.equal(isSameManagerPanelState('settings', state, createState({ adBlockReady: false })), false);
+  assert.equal(isSameManagerPanelState('settings', state, createState({ ...unchangedSettings, wallpaperUrl: 'file:///wallpaper.jpg' })), false);
+  assert.equal(isSameManagerPanelState('settings', state, createState({ ...unchangedSettings, version: '0.5.0-dev.2' })), false);
+  assert.equal(isSameManagerPanelState('settings', state, createState({ ...unchangedSettings, adBlockReady: false })), false);
 });
 
 test('every manager view updates when the interface language changes', () => {
