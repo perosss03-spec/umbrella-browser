@@ -155,7 +155,14 @@ export default function App() {
   const toggleIncognitoMode = useCallback(() => { setPanel('home'); void window.umbrella.toggleIncognitoMode(); }, []);
   const switchTab = useCallback((id: string) => { setPanel('home'); void window.umbrella.switchTab(id); }, []);
   const changePanel = useCallback((next: Panel) => setPanel(next), []);
+  const openAppearance = useCallback(() => setPanel('appearance'), []);
+  const closeAppearance = useCallback(() => setPanel('home'), []);
   const updateSettings = useCallback((patch: Partial<BrowserState['settings']>) => { void window.umbrella.updateSettings(patch); }, []);
+  const addStartPageShortcut = useCallback((title: string, url: string) => window.umbrella.addStartPageShortcut(title, url), []);
+  const updateStartPageShortcut = useCallback((id: string, title: string, url: string) => window.umbrella.updateStartPageShortcut(id, title, url), []);
+  const removeStartPageShortcut = useCallback((id: string) => window.umbrella.removeStartPageShortcut(id), []);
+  const chooseWallpaper = useCallback(() => window.umbrella.chooseWallpaper(), []);
+  const resetWallpaper = useCallback(() => window.umbrella.resetWallpaper(), []);
   const closeTab = useCallback((id: string) => { void window.umbrella.closeTab(id); }, []);
   const moveTab = useCallback((id: string, index: number) => { void window.umbrella.moveTab(id, index); }, []);
   const showTabContextMenu = useCallback((id: string, x: number, y: number) => {
@@ -231,10 +238,10 @@ export default function App() {
       wallpaperUrl={state.wallpaperUrl}
       onSearch={navigate}
       onOpen={openUrl}
-      onAddShortcut={(title, url) => window.umbrella.addStartPageShortcut(title, url)}
-      onUpdateShortcut={(id, title, url) => window.umbrella.updateStartPageShortcut(id, title, url)}
-      onRemoveShortcut={(id) => window.umbrella.removeStartPageShortcut(id)}
-      onSettings={() => setPanel('appearance')}
+      onAddShortcut={addStartPageShortcut}
+      onUpdateShortcut={updateStartPageShortcut}
+      onRemoveShortcut={removeStartPageShortcut}
+      onSettings={openAppearance}
       clockVisible={state.settings.startPageClockVisible && (!performanceMode || preview)}
       clockPosition={state.settings.startPageClockPosition}
       searchIcon={state.settings.startPageSearchIcon}
@@ -310,12 +317,13 @@ export default function App() {
             {!performanceMode && panel === 'appearance' && <div className="appearance-layout">
               <div className="appearance-preview">{renderStartPage(true)}</div>
               <AppearancePanel
-                state={state}
+                settings={state.settings}
+                wallpaperUrl={state.wallpaperUrl}
                 language={language}
                 onSettings={updateSettings}
-                onChooseWallpaper={() => window.umbrella.chooseWallpaper()}
-                onResetWallpaper={() => window.umbrella.resetWallpaper()}
-                onClose={() => setPanel('home')}
+                onChooseWallpaper={chooseWallpaper}
+                onResetWallpaper={resetWallpaper}
+                onClose={closeAppearance}
               />
             </div>}
             {!performanceMode && panel !== 'home' && panel !== 'appearance' && <ManagerPanel
