@@ -2474,7 +2474,6 @@ registerAppIpcHandler('browser:import-profile', async (_event, payload: {
     const { importBrowserProfile } = await import('./browser-import');
     logStartupTiming('browser import module loaded');
     const extracted = importBrowserProfile(payload.browserId, payload.profileId, payload.options);
-    logStartupTiming('browser import module loaded');
     if (!isDatabaseWritable()) {
       return {
         ok: false, bookmarksImported: 0, historyImported: 0,
