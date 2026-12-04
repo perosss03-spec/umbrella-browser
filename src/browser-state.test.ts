@@ -108,6 +108,17 @@ test('preserves unchanged tab objects when one tab changes', () => {
   assert.strictEqual(merged.tabs[1], current.tabs[1]);
 });
 
+test('preserves unchanged tab objects when the tab list shrinks', () => {
+  const current = makeState();
+  current.tabs.push({ ...current.tabs[0], id: 'tab-2', title: 'Second tab' });
+  const next = { ...current, tabs: [{ ...current.tabs[1] }] };
+
+  const merged = mergeBrowserState(current, next);
+
+  assert.notStrictEqual(merged.tabs, current.tabs);
+  assert.strictEqual(merged.tabs[0], current.tabs[1]);
+});
+
 test('preserves history when a partial state update omits it', () => {
   const current = makeState();
   const merged = mergeBrowserState(current, { version: '0.5.0-dev.2' });
