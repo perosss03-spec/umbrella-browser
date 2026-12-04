@@ -19,6 +19,7 @@ export function isSameManagerPanelState(
       return previous.bookmarks === next.bookmarks;
     case 'history':
       return previous.historyCount === next.historyCount
+        && previous.history === next.history
         && previous.history[0]?.id === next.history[0]?.id;
     case 'downloads':
       return previous.downloads === next.downloads;
