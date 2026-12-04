@@ -5,6 +5,11 @@
 // format can be tested without Electron.
 export const BACKUP_FORMAT = 'umbrella-backup';
 export const BACKUP_VERSION = 1;
+export const MAX_BACKUP_FILE_BYTES = 64 * 1024 * 1024;
+
+export function isBackupFileSizeSupported(size: number) {
+  return Number.isSafeInteger(size) && size >= 0 && size <= MAX_BACKUP_FILE_BYTES;
+}
 
 import { normalizeStartPageShortcuts } from './start-page-shortcuts.ts';
 
@@ -49,15 +54,22 @@ export function createBackup(contents: BackupContents, now = Date.now()): Umbrel
 }
 
 export function serializeBackup(backup: UmbrellaBackup, encrypt: (plain: string) => string) {
-  return JSON.stringify({
+  const serialized = JSON.stringify({
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     createdAt: backup.createdAt,
     encrypted: encrypt(JSON.stringify(backup))
   });
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_BACKUP_FILE_BYTES) {
+    throw new Error('Il backup supera il limite di 64 MB e non può essere esportato.');
+  }
+  return serialized;
 }
 
 export function parseBackup(raw: string, decrypt: (payload: string) => string): UmbrellaBackup {
+  if (Buffer.byteLength(raw, 'utf8') > MAX_BACKUP_FILE_BYTES) {
+    throw new Error('Il file di backup supera il limite di 64 MB.');
+  }
   const envelope = JSON.parse(raw) as unknown;
   if (!isRecord(envelope) || envelope.format !== BACKUP_FORMAT) {
     throw new Error('Il file non è un backup di Umbrella.');
