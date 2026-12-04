@@ -44,6 +44,20 @@ test('picks the oldest idle background tabs when memory is low', () => {
   assert.deepEqual(tabsToSuspendForMemory(tabs, 'active', 0), []);
 });
 
+test('checks live Chromium audio state before selecting memory-pressure candidates', () => {
+  const tabs = [
+    tab({ id: 'active', inactiveSince: 0 }),
+    tab({ id: 'audio-event-pending', audible: false, inactiveSince: 1 }),
+    tab({ id: 'silent', audible: false, inactiveSince: 2 })
+  ];
+
+  assert.deepEqual(
+    tabsToSuspendForMemory(tabs, 'active', 2, (candidate) => candidate.id === 'audio-event-pending')
+      .map((item) => item.id),
+    ['silent']
+  );
+});
+
 test('does not select a background tab with no recorded inactive time under memory pressure', () => {
   const tabs = [
     tab({ id: 'active', inactiveSince: null }),
