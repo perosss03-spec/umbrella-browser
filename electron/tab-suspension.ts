@@ -28,6 +28,6 @@ export function tabsToSuspendForMemory<T extends SuspendableTab>(tabs: T[], acti
   if (limit <= 0) return [];
   return tabs
     .filter((tab) => tab.id !== activeTabId && !tab.incognito && !tab.loading && !tab.audible && tab.inactiveSince !== null && isSafeWebUrl(tab.url))
-    .sort((left, right) => left.inactiveSince - right.inactiveSince)
+    .sort((left, right) => left.inactiveSince! - right.inactiveSince!)
     .slice(0, limit);
 }
