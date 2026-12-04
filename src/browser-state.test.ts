@@ -93,6 +93,21 @@ test('does not reuse a collection when one of its visible values changed', () =>
   assert.equal(merged.tabs[0].title, 'Updated title');
 });
 
+test('preserves unchanged tab objects when one tab changes', () => {
+  const current = makeState();
+  current.tabs.push({ ...current.tabs[0], id: 'tab-2', title: 'Second tab' });
+  const next = {
+    ...current,
+    tabs: current.tabs.map((tab) => ({ ...tab, ...(tab.id === 'tab-1' ? { title: 'Updated title' } : {}) }))
+  };
+
+  const merged = mergeBrowserState(current, next);
+
+  assert.notStrictEqual(merged.tabs, current.tabs);
+  assert.notStrictEqual(merged.tabs[0], current.tabs[0]);
+  assert.strictEqual(merged.tabs[1], current.tabs[1]);
+});
+
 test('preserves history when a partial state update omits it', () => {
   const current = makeState();
   const merged = mergeBrowserState(current, { version: '0.5.0-dev.2' });
