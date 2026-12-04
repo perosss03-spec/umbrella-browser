@@ -2916,9 +2916,17 @@ registerAppIpcHandler('app:uninstall', async () => {
     : await dialog.showMessageBox(options);
   if (answer.response !== 0) return { ok: false, message: 'Disinstallazione annullata.' };
 
+  const previousOnboardingState = database.settings.onboardingCompleted;
   database.settings.onboardingCompleted = false;
   saveDatabase();
-  await flushDatabaseSave();
+  try {
+    await flushDatabaseSave();
+  } catch (error) {
+    database.settings.onboardingCompleted = previousOnboardingState;
+    saveDatabase();
+    console.error('[Umbrella] Could not save the uninstall setup state:', error);
+    return { ok: false, message: 'Impossibile salvare i dati prima della disinstallazione. La disinstallazione non è stata avviata.' };
+  }
   const error = await shell.openPath(uninstallerPath);
   if (error) {
     console.error('[Umbrella] Could not launch the uninstaller:', error);
@@ -3038,9 +3046,17 @@ async function rearmOnboardingAfterUninstall() {
   }
   if (!/PendingOnboarding\s+REG_SZ\s+1/i.test(stdout)) return;
 
+  const previousOnboardingState = database.settings.onboardingCompleted;
   database.settings.onboardingCompleted = false;
   saveDatabase();
-  await flushDatabaseSave();
+  try {
+    await flushDatabaseSave();
+  } catch (error) {
+    database.settings.onboardingCompleted = previousOnboardingState;
+    saveDatabase();
+    console.error('[Umbrella] Could not persist the reinstall setup state; the registry marker will be retried next time:', error);
+    return;
+  }
   try {
     await execFileAsync('reg.exe', ['delete', key, '/v', 'PendingOnboarding', '/f'], {
       windowsHide: true,
