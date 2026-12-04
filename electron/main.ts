@@ -20,6 +20,7 @@ import { readExtensionManifest } from './extension-manifest';
 import { clearExtensionIconDataUrlCache, getExtensionIconDataUrl } from './extension-assets';
 import { parseBookmarkHtml } from './bookmarks';
 import { effectiveTabSuspendMinutes, shouldSuspendTab, tabsToSuspendForMemory } from './tab-suspension';
+import { hasTabPatchChanged } from './tab-state';
 import { nextWorkspaceTabId, preferredWorkspaceTabId, tabsForWorkspace } from './tab-workspaces';
 import { isValidDiscordClientId } from './discord-presence-settings';
 import { flushDatabaseSaveSync, getDatabase, getDatabaseLoadWarning, getDataDirectory, loadDatabase, saveDatabase, type Bookmark, type PersistedTab, type SitePermissionName, type StartPageShortcut, type Visit } from './storage';
@@ -701,6 +702,7 @@ function persistSession() {
 }
 
 function updateTab(tab: Tab, patch: Partial<Pick<Tab, 'title' | 'url' | 'loading' | 'audible' | 'faviconUrl' | 'suspended'>>) {
+  if (!hasTabPatchChanged(tab, patch)) return;
   Object.assign(tab, patch);
   emitState();
 }
