@@ -17,7 +17,7 @@ import { blockedPercentage, pruneAdBlockCache } from './adblock-engine';
 import { registerAdBlockInSession } from './adblock-session';
 import { chromeWebStoreInstallRequestId, chromeWebStorePageExtensionId, parseChromeWebStoreExtensionId } from './chrome-web-store-urls';
 import { readExtensionManifest } from './extension-manifest';
-import { getExtensionIconDataUrl } from './extension-assets';
+import { clearExtensionIconDataUrlCache, getExtensionIconDataUrl } from './extension-assets';
 import { parseBookmarkHtml } from './bookmarks';
 import { effectiveTabSuspendMinutes, shouldSuspendTab, tabsToSuspendForMemory } from './tab-suspension';
 import { nextWorkspaceTabId, preferredWorkspaceTabId, tabsForWorkspace } from './tab-workspaces';
@@ -2524,6 +2524,7 @@ registerAppIpcHandler('extensions:add', async () => {
       ? await dialog.showMessageBox(mainWindow, confirmOptions)
       : await dialog.showMessageBox(confirmOptions);
     if (confirm.response !== 0) return { ok: false, message: 'Installazione annullata.' };
+    clearExtensionIconDataUrlCache(extensionPath);
     const loaded = await ses.extensions.loadExtension(extensionPath);
     database.extensions = database.extensions.filter((item) => item.path !== extensionPath && item.id !== loaded.id);
     database.extensions.push({ id: loaded.id, name: loaded.name || manifest.name, version: loaded.version || manifest.version, path: extensionPath, enabled: true });
@@ -2600,6 +2601,7 @@ registerAppIpcHandler('extensions:install-store', async (_event, payload: { inpu
     if (confirm.response !== 0) return { ok: false, message: 'Installazione annullata.' };
 
     mkdirSync(extensionRoot, { recursive: true });
+    clearExtensionIconDataUrlCache(extensionPath);
     rmSync(extensionPath, { recursive: true, force: true });
     for (const entry of entries) {
       const target = resolve(extensionPath, entry.path);
@@ -2649,6 +2651,7 @@ registerAppIpcHandler('extensions:remove', (_event, id: string) => {
   const item = database.extensions.find((entry) => entry.id === id);
   if (!item) return false;
   if (item.enabled) session.fromPartition(DEFAULT_PARTITION, { cache: true }).extensions.removeExtension(item.id);
+  clearExtensionIconDataUrlCache(item.path);
   database.extensions = database.extensions.filter((entry) => entry.id !== id);
   saveDatabase(); emitState(); return true;
 });

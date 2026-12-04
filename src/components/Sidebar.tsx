@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import {
   Bookmark, Clock3, CloudDownload, EyeOff, Plus, Pause, Search, Volume2, X
 } from 'lucide-react';
@@ -25,7 +25,7 @@ type Props = {
   onPanel: (panel: SidebarPanel) => void;
 };
 
-function TabFavicon({ tab }: { tab: TabInfo }) {
+const TabFavicon = memo(function TabFavicon({ tab }: { tab: TabInfo }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [tab.faviconUrl]);
   if (tab.suspended) return <Pause size={14} strokeWidth={2} />;
@@ -41,9 +41,9 @@ function TabFavicon({ tab }: { tab: TabInfo }) {
   return tab.incognito
     ? <EyeOff size={15} strokeWidth={1.7} />
     : <Search size={15} strokeWidth={1.7} />;
-}
+});
 
-export default function Sidebar(props: Props) {
+function Sidebar(props: Props) {
   const [dragged, setDragged] = useState<string | null>(null);
   const { language, version, tabs, activeTabId, panel, expanded, visibleItems, onNewTab, onSwitchTab, onCloseTab, onMoveTab, onTabContextMenu, onPanel } = props;
   const t = (text: string) => translate(language, text);
@@ -56,11 +56,12 @@ export default function Sidebar(props: Props) {
 
   return (
     <aside className={`sidebar ${expanded ? 'expanded' : 'collapsed'}`}>
-      <div className="tab-list" role="listbox" aria-label={t('Schede aperte')}>
+      <div className="tab-list" role="list" aria-label={t('Schede aperte')}>
         {tabs.map((tab, index) => (
           <div
             key={tab.id}
             className={`tab-item ${activeTabId === tab.id ? 'active' : ''}`}
+            role="listitem"
             draggable
             onContextMenu={(event) => {
               event.preventDefault();
@@ -68,14 +69,14 @@ export default function Sidebar(props: Props) {
               onTabContextMenu(tab.id, event.clientX, event.clientY);
             }}
             onAuxClick={(event) => {
-              if (event.button === 1 && activeTabId === tab.id) { event.preventDefault(); onCloseTab(tab.id); }
+              if (event.button === 1) { event.preventDefault(); onCloseTab(tab.id); }
             }}
             onDragStart={(event) => { setDragged(tab.id); event.dataTransfer.setData('text/plain', tab.id); event.dataTransfer.effectAllowed = 'move'; }}
             onDragOver={(event) => event.preventDefault()}
             onDrop={() => { if (dragged && dragged !== tab.id) onMoveTab(dragged, index); setDragged(null); }}
             onDragEnd={() => setDragged(null)}
           >
-            <button className={`tab-select ${tab.suspended ? 'tab-select-suspended' : ''}`} onClick={() => onSwitchTab(tab.id)} title={`${tab.title || 'Nuova scheda'}${tab.url ? ` — ${tab.url}` : ''}${tab.suspended ? ' · Scheda sospesa, verrà ricaricata' : ''}`} aria-label={`Apri scheda ${tab.title || 'Nuova scheda'}${tab.suspended ? ', sospesa' : ''}`}>
+            <button className={`tab-select ${tab.suspended ? 'tab-select-suspended' : ''}`} aria-current={activeTabId === tab.id ? 'page' : undefined} onClick={() => onSwitchTab(tab.id)} title={`${tab.title || 'Nuova scheda'}${tab.url ? ` — ${tab.url}` : ''}${tab.suspended ? ' · Scheda sospesa, verrà ricaricata' : ''}`} aria-label={`Apri scheda ${tab.title || 'Nuova scheda'}${tab.suspended ? ', sospesa' : ''}`}>
               <span className={`tab-favicon ${tab.loading ? 'loading' : ''}`}><TabFavicon tab={tab} /></span>
               {expanded && <span className="tab-title">{tab.title || 'Nuova scheda'}{tab.suspended && <small> · Sospesa</small>}{tab.incognito && <small> · Privata</small>}</span>}
               {expanded && tab.audible && <Volume2 className="tab-audio" size={13} />}
@@ -94,7 +95,7 @@ export default function Sidebar(props: Props) {
       <div className="sidebar-bottom">
         <div className="sidebar-divider" />
         {navItems.filter(({ id }) => isNavItemVisible(id)).map(({ id, label, icon: Icon }) => (
-          <button key={id} className={`sidebar-nav-item ${panel === id ? 'selected' : ''}`} onClick={() => onPanel(id)} title={t(label)} aria-label={t(label)}>
+          <button key={id} className={`sidebar-nav-item ${panel === id ? 'selected' : ''}`} aria-current={panel === id ? 'page' : undefined} onClick={() => onPanel(id)} title={t(label)} aria-label={t(label)}>
             <Icon size={17} strokeWidth={1.8} />
             {expanded && <span>{t(label)}</span>}
           </button>
@@ -108,3 +109,4 @@ export default function Sidebar(props: Props) {
   );
 }
 
+export default memo(Sidebar);

@@ -15,6 +15,7 @@ import type { PermissionRequest } from '../electron/preload';
 import { DEFAULT_ACCENT_COLOR } from '../electron/customization-settings';
 import { translate } from './i18n';
 import { observeStartupState } from './startup-state';
+import { mergeBrowserState } from './browser-state';
 
 type Panel = 'home' | 'bookmarks' | 'history' | 'downloads' | 'extensions' | 'settings' | 'appearance';
 
@@ -63,7 +64,7 @@ export default function App() {
   ), [startupAttempt]);
 
   useEffect(() => window.umbrella.onState((next) => {
-    setState((current) => (current ? { ...current, ...next } : next));
+    setState((current) => mergeBrowserState(current, next));
     setStartupError(false);
   }), []);
 
@@ -141,20 +142,49 @@ export default function App() {
     return () => { observer.disconnect(); window.removeEventListener('resize', updateBounds); };
   }, [updateBounds, sidebarExpanded]);
 
-  const navigate = (input: string) => {
+  const navigate = useCallback((input: string) => {
     if (!input.trim()) return;
     setPanel('home');
     void window.umbrella.navigate(input);
-  };
-  const openUrl = (url: string) => {
+  }, []);
+  const openUrl = useCallback((url: string) => {
     setPanel('home');
     void window.umbrella.navigate(url);
-  };
-  const newTab = () => { setPanel('home'); void window.umbrella.newTab(); };
-  const toggleIncognitoMode = () => { setPanel('home'); void window.umbrella.toggleIncognitoMode(); };
-  const switchTab = (id: string) => { setPanel('home'); void window.umbrella.switchTab(id); };
-  const changePanel = (next: Panel) => setPanel(next);
-  const updateSettings = (patch: Partial<BrowserState['settings']>) => { void window.umbrella.updateSettings(patch); };
+  }, []);
+  const newTab = useCallback(() => { setPanel('home'); void window.umbrella.newTab(); }, []);
+  const toggleIncognitoMode = useCallback(() => { setPanel('home'); void window.umbrella.toggleIncognitoMode(); }, []);
+  const switchTab = useCallback((id: string) => { setPanel('home'); void window.umbrella.switchTab(id); }, []);
+  const changePanel = useCallback((next: Panel) => setPanel(next), []);
+  const openAppearance = useCallback(() => setPanel('appearance'), []);
+  const closeAppearance = useCallback(() => setPanel('home'), []);
+  const updateSettings = useCallback((patch: Partial<BrowserState['settings']>) => { void window.umbrella.updateSettings(patch); }, []);
+  const addStartPageShortcut = useCallback((title: string, url: string) => window.umbrella.addStartPageShortcut(title, url), []);
+  const updateStartPageShortcut = useCallback((id: string, title: string, url: string) => window.umbrella.updateStartPageShortcut(id, title, url), []);
+  const removeStartPageShortcut = useCallback((id: string) => window.umbrella.removeStartPageShortcut(id), []);
+  const chooseWallpaper = useCallback(() => window.umbrella.chooseWallpaper(), []);
+  const resetWallpaper = useCallback(() => window.umbrella.resetWallpaper(), []);
+  const closeTab = useCallback((id: string) => { void window.umbrella.closeTab(id); }, []);
+  const moveTab = useCallback((id: string, index: number) => { void window.umbrella.moveTab(id, index); }, []);
+  const showTabContextMenu = useCallback((id: string, x: number, y: number) => {
+    void window.umbrella.showTabContextMenu(id, x, y);
+  }, []);
+  const goBack = useCallback(() => { void window.umbrella.back(); }, []);
+  const goForward = useCallback(() => { void window.umbrella.forward(); }, []);
+  const reload = useCallback(() => { void window.umbrella.reload(); }, []);
+  const stop = useCallback(() => { void window.umbrella.stop(); }, []);
+  const toggleBookmark = useCallback(() => { void window.umbrella.toggleBookmark(); }, []);
+  const openExtensionsPanel = useCallback(() => setPanel('extensions'), []);
+  const togglePrivacy = useCallback(() => setPrivacyOpen((open) => !open), []);
+  const navigateAddress = useCallback(() => navigate(address), [navigate, address]);
+  const toggleSidebar = useCallback(() => setSidebarExpanded((value) => {
+    const expanded = !value;
+    updateSettings({ sidebarCompact: !expanded });
+    return expanded;
+  }), [updateSettings]);
+  const hasBrowserState = state !== null;
+  const togglePerformanceMode = useCallback(() => {
+    if (hasBrowserState) updateSettings({ performanceModeEnabled: !performanceMode });
+  }, [hasBrowserState, performanceMode, updateSettings]);
   const previewOnboardingTheme = async (theme: AppSettings['theme']) => {
     const requestId = ++onboardingThemeRequest.current;
     const root = document.documentElement;
@@ -208,10 +238,10 @@ export default function App() {
       wallpaperUrl={state.wallpaperUrl}
       onSearch={navigate}
       onOpen={openUrl}
-      onAddShortcut={(title, url) => window.umbrella.addStartPageShortcut(title, url)}
-      onUpdateShortcut={(id, title, url) => window.umbrella.updateStartPageShortcut(id, title, url)}
-      onRemoveShortcut={(id) => window.umbrella.removeStartPageShortcut(id)}
-      onSettings={() => setPanel('appearance')}
+      onAddShortcut={addStartPageShortcut}
+      onUpdateShortcut={updateStartPageShortcut}
+      onRemoveShortcut={removeStartPageShortcut}
+      onSettings={openAppearance}
       clockVisible={state.settings.startPageClockVisible && (!performanceMode || preview)}
       clockPosition={state.settings.startPageClockPosition}
       searchIcon={state.settings.startPageSearchIcon}
@@ -233,30 +263,24 @@ export default function App() {
         address={address}
         setAddress={setAddress}
         onNewPrivateTab={toggleIncognitoMode}
-        onNavigate={() => navigate(address)}
-        onBack={() => void window.umbrella.back()}
-        onForward={() => void window.umbrella.forward()}
-        onReload={() => void window.umbrella.reload()}
-        onStop={() => void window.umbrella.stop()}
-        onBookmark={() => void window.umbrella.toggleBookmark()}
+        onNavigate={navigateAddress}
+        onBack={goBack}
+        onForward={goForward}
+        onReload={reload}
+        onStop={stop}
+        onBookmark={toggleBookmark}
         isBookmarked={isBookmarked}
-        onExtensions={() => setPanel('extensions')}
-        onToggleSidebar={() => setSidebarExpanded((value) => {
-          const expanded = !value;
-          updateSettings({ sidebarCompact: !expanded });
-          return expanded;
-        })}
+        onExtensions={openExtensionsPanel}
+        onToggleSidebar={toggleSidebar}
         performanceMode={performanceMode}
         sitePrivacy={state?.sitePrivacy ?? null}
         sitePrivacyAvailable={!!state?.sitePrivacy.origin}
         privacyOpen={privacyOpen}
-        onTogglePrivacy={() => setPrivacyOpen((open) => !open)}
+        onTogglePrivacy={togglePrivacy}
         toolbarItems={state?.settings.toolbarItems}
         blockedOnPage={state?.sitePrivacy.blockedRequestCount ?? 0}
         activeDownloads={(state?.downloads ?? []).filter((download) => download.state === 'progressing').length}
-        onTogglePerformanceMode={() => {
-          if (state) updateSettings({ performanceModeEnabled: !performanceMode });
-        }}
+        onTogglePerformanceMode={togglePerformanceMode}
       />
 
       <div className="browser-body">
@@ -270,9 +294,9 @@ export default function App() {
           visibleItems={state?.settings.sidebarItems}
           onNewTab={newTab}
           onSwitchTab={switchTab}
-          onCloseTab={(id) => void window.umbrella.closeTab(id)}
-          onMoveTab={(id, index) => void window.umbrella.moveTab(id, index)}
-          onTabContextMenu={(id, x, y) => void window.umbrella.showTabContextMenu(id, x, y)}
+          onCloseTab={closeTab}
+          onMoveTab={moveTab}
+          onTabContextMenu={showTabContextMenu}
           onPanel={changePanel}
         />
 
@@ -293,12 +317,13 @@ export default function App() {
             {!performanceMode && panel === 'appearance' && <div className="appearance-layout">
               <div className="appearance-preview">{renderStartPage(true)}</div>
               <AppearancePanel
-                state={state}
+                settings={state.settings}
+                wallpaperUrl={state.wallpaperUrl}
                 language={language}
                 onSettings={updateSettings}
-                onChooseWallpaper={() => window.umbrella.chooseWallpaper()}
-                onResetWallpaper={() => window.umbrella.resetWallpaper()}
-                onClose={() => setPanel('home')}
+                onChooseWallpaper={chooseWallpaper}
+                onResetWallpaper={resetWallpaper}
+                onClose={closeAppearance}
               />
             </div>}
             {!performanceMode && panel !== 'home' && panel !== 'appearance' && <ManagerPanel

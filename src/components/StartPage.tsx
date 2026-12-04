@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
+import { memo, useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
 import {
   ArrowUpRight, BookmarkPlus, Pencil, Plus, Search, Trash2, X
 } from 'lucide-react';
@@ -56,7 +56,7 @@ function Clock({ color, language }: { color: string; language: LanguageCode }) {
   );
 }
 
-export default function StartPage({ language, shortcuts, onSearch, onOpen, onAddShortcut, onUpdateShortcut, onRemoveShortcut, onSettings, wallpaperUrl, clockVisible, clockPosition, searchIcon, clockColor, shortcutsVisible, footerVisible, footerText, preview = false }: Props) {
+function StartPage({ language, shortcuts, onSearch, onOpen, onAddShortcut, onUpdateShortcut, onRemoveShortcut, onSettings, wallpaperUrl, clockVisible, clockPosition, searchIcon, clockColor, shortcutsVisible, footerVisible, footerText, preview = false }: Props) {
   const t = (text: string) => translate(language, text);
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
@@ -238,3 +238,5 @@ export default function StartPage({ language, shortcuts, onSearch, onOpen, onAdd
     </main>
   );
 }
+
+export default memo(StartPage);

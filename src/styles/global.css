@@ -1353,3 +1353,48 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   .extensions-navigation { flex-direction: row; overflow-x: auto; }
   .extensions-navigation button { flex: 0 0 auto; }
 }
+
+/* UI polish — consistent keyboard focus and clearer tab selection. */
+select:focus-visible,
+textarea:focus-visible,
+a[href]:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tab-select {
+  border-radius: 9px;
+  transition: background-color .14s ease, color .14s ease;
+}
+
+.tab-item.active .tab-select {
+  background: linear-gradient(90deg, var(--accent-soft), transparent 92%);
+}
+
+@media (hover: hover) {
+  .tab-item:not(.active) .tab-select:hover {
+    color: var(--text-primary);
+    background: var(--bg-surface-hover);
+  }
+
+  .sidebar-nav-item:not(.selected):hover {
+    background: var(--bg-surface-hover);
+  }
+}
+
+.sidebar-nav-item.selected {
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
+/* Make tab closing discoverable for inactive tabs on hover and keyboard focus. */
+.tab-item:not(.active):hover .tab-close,
+.tab-item:not(.active):focus-within .tab-close {
+  display: grid;
+  opacity: 1;
+}
+
+.tab-item:not(.active) .tab-close:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+}
