@@ -81,8 +81,16 @@ function Sidebar(props: Props) {
               {expanded && <span className="tab-title">{tab.title || 'Nuova scheda'}{tab.suspended && <small> · Sospesa</small>}{tab.incognito && <small> · Privata</small>}</span>}
               {expanded && tab.audible && <Volume2 className="tab-audio" size={13} />}
             </button>
-            {expanded && <button className="tab-close" aria-label={`Chiudi ${tab.title || 'scheda'}`} title="Chiudi scheda" onClick={(event) => { event.stopPropagation(); onCloseTab(tab.id); }}><X size={13} /></button>}
-            {!expanded && <button className="tab-close collapsed-tab-close" aria-label={`Chiudi ${tab.title || 'scheda'}`} title="Chiudi scheda" onClick={(event) => { event.stopPropagation(); onCloseTab(tab.id); }}><X size={12} /></button>}
+            {activeTabId === tab.id && (
+              <button
+                className={expanded ? 'tab-close' : 'tab-close collapsed-tab-close'}
+                aria-label={`Chiudi ${tab.title || 'scheda'}`}
+                title="Chiudi scheda"
+                onClick={(event) => { event.stopPropagation(); onCloseTab(tab.id); }}
+              >
+                <X size={expanded ? 13 : 12} />
+              </button>
+            )}
           </div>
         ))}
       </div>

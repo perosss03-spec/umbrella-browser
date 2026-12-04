@@ -1387,18 +1387,6 @@ summary:focus-visible {
   box-shadow: inset 0 0 0 1px var(--accent-border);
 }
 
-/* Make tab closing discoverable for inactive tabs on hover and keyboard focus. */
-.tab-item:not(.active):hover .tab-close,
-.tab-item:not(.active):focus-within .tab-close {
-  display: grid;
-  opacity: 1;
-}
-
-.tab-item:not(.active) .tab-close:hover {
-  color: var(--text-primary);
-  background: var(--bg-surface-hover);
-}
-
 /* Settings refresh: use the available desktop canvas and strengthen hierarchy. */
 .settings-page {
   width: min(1160px, calc(100% - 72px));
