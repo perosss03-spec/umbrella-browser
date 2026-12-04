@@ -1,6 +1,7 @@
 import { app } from 'electron';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { drainPendingDatabaseWrites } from './database-save';
 import { join } from 'node:path';
 import {
   DEFAULT_ACCENT_COLOR,
@@ -235,18 +236,6 @@ let writeChain: Promise<void> = Promise.resolve();
 
 function databasePayload() { return JSON.stringify(database); }
 
-function writeDatabaseSync() {
-  try {
-    mkdirSync(dataDirectory(), { recursive: true });
-    const target = databasePath();
-    const temporary = `${target}.tmp`;
-    writeFileSync(temporary, databasePayload(), 'utf8');
-    renameSync(temporary, target);
-  } catch (error) {
-    console.error('[Umbrella] Could not persist local data.', error);
-  }
-}
-
 export function saveDatabase() {
   if (databasePersistenceBlocked) return;
   pendingSave = true;
@@ -255,33 +244,30 @@ export function saveDatabase() {
   saveTimer.unref?.();
 }
 
-export function flushDatabaseSave() {
+export function flushDatabaseSave(): Promise<void> {
   if (databasePersistenceBlocked) return writeChain;
-  if (!pendingSave) return writeChain;
-  pendingSave = false;
-  const payload = databasePayload();
-  writeChain = writeChain.then(async () => {
-    try {
-      await mkdir(dataDirectory(), { recursive: true });
-      const target = databasePath();
-      const temporary = `${target}.tmp`;
-      await writeFile(temporary, payload, 'utf8');
-      await rename(temporary, target);
-    } catch (error) {
-      console.error('[Umbrella] Could not persist local data.', error);
+  return drainPendingDatabaseWrites(
+    () => pendingSave,
+    async () => {
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+      if (pendingSave) {
+        pendingSave = false;
+        const payload = databasePayload();
+        writeChain = writeChain.then(async () => {
+          try {
+            await mkdir(dataDirectory(), { recursive: true });
+            const target = databasePath();
+            const temporary = `${target}.tmp`;
+            await writeFile(temporary, payload, 'utf8');
+            await rename(temporary, target);
+          } catch (error) {
+            console.error('[Umbrella] Could not persist local data.', error);
+          }
+        });
+      }
+      await writeChain;
     }
-  });
-  return writeChain;
-}
-
-// Scheduled saves may still be pending when the app quits: one last synchronous
-// write keeps the session, bookmarks and settings on disk.
-export function flushDatabaseSaveSync() {
-  if (databasePersistenceBlocked) return;
-  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  if (!pendingSave) return;
-  pendingSave = false;
-  writeDatabaseSync();
+  );
 }
 
 export function getDataDirectory() { return dataDirectory(); }
