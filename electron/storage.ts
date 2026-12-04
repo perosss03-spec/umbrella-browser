@@ -2,6 +2,7 @@ import { app } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { createPendingDatabaseWriteDrainer } from './database-save';
+import { writeDatabaseAtomically } from './database-persistence';
 import { join } from 'node:path';
 import {
   DEFAULT_ACCENT_COLOR,
@@ -241,7 +242,12 @@ export function saveDatabase() {
   if (databasePersistenceBlocked) return;
   pendingSave = true;
   if (saveTimer) return;
-  saveTimer = setTimeout(() => { saveTimer = null; void flushDatabaseSave(); }, SAVE_DEBOUNCE_MS);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    void flushDatabaseSave().catch((error: unknown) => {
+      console.error('[Umbrella] Could not persist local data; the pending snapshot remains queued.', error);
+    });
+  }, SAVE_DEBOUNCE_MS);
   saveTimer.unref?.();
 }
 
@@ -252,23 +258,26 @@ export function flushDatabaseSave(): Promise<void> {
     async () => {
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
       if (pendingSave) {
-        pendingSave = false;
         const payload = databasePayload();
-        writeChain = writeChain.then(async () => {
-          try {
-            await mkdir(dataDirectory(), { recursive: true });
-            const target = databasePath();
-            const temporary = `${target}.tmp`;
-            await writeFile(temporary, payload, 'utf8');
-            await rename(temporary, target);
-          } catch (error) {
-            console.error('[Umbrella] Could not persist local data.', error);
-          }
-        });
+        pendingSave = false;
+        // A failed previous write must not poison the queue. The rejected
+        // snapshot is retried with the newest in-memory database state.
+        writeChain = writeChain.catch(() => undefined).then(() =>
+          writeDatabaseAtomically(databasePath(), payload)
+        );
       }
-      await writeChain;
+      try {
+        await writeChain;
+      } catch (error) {
+        pendingSave = true;
+        throw error;
+      }
     }
   );
+}
+
+export function isDatabaseWritable() {
+  return !databasePersistenceBlocked;
 }
 
 export function getDataDirectory() { return dataDirectory(); }
