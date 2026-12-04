@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 import type { ElectronBlocker } from '@ghostery/adblocker-electron';
 import { blockedPercentage, pruneAdBlockCache } from './adblock-engine';
 import { registerAdBlockInSession } from './adblock-session';
+import { shouldBypassAdBlockForYouTubeMedia } from './youtube-playback';
 import { chromeWebStoreInstallRequestId, chromeWebStorePageExtensionId, parseChromeWebStoreExtensionId } from './chrome-web-store-urls';
 import { readExtensionManifest } from './extension-manifest';
 import { clearExtensionIconDataUrlCache, getExtensionIconDataUrl } from './extension-assets';
@@ -498,6 +499,13 @@ function installAdBlockerTracking(blocker: ElectronBlocker) {
       database.adBlockStats.totalRequests += 1;
       scheduleAdBlockStatsSave();
     }
+    // Preserve YouTube's actual video stream while leaving scripts, API calls,
+    // cosmetic filters and unrelated tracking requests under the normal blocker.
+    if (shouldBypassAdBlockForYouTubeMedia(details.url, tab?.url ?? '', details.resourceType)) {
+      if (pageStats && hostname) pageStats.connectedDomains.add(hostname);
+      callback({});
+      return;
+    }
     originalBeforeRequest(details, (response) => {
       const blocked = !!response.cancel || !!response.redirectURL;
       if (blocked && origin) {
@@ -512,6 +520,10 @@ function installAdBlockerTracking(blocker: ElectronBlocker) {
     const tab = contentsTabIndex.get(details.webContentsId ?? -1);
     const origin = requestOriginFor(details, tab?.url, !!tab?.incognito);
     if (isSiteAdBlockExcluded(origin)) {
+      callback({});
+      return;
+    }
+    if (shouldBypassAdBlockForYouTubeMedia(details.url, tab?.url ?? '', details.resourceType)) {
       callback({});
       return;
     }
