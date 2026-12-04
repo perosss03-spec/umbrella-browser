@@ -2123,7 +2123,10 @@ registerAppIpcHandler('backup:export', async (event) => {
     };
   } catch (error) {
     console.error('[Umbrella] Could not write the backup:', error);
-    return { ok: false, message: 'Non è stato possibile scrivere il backup.' };
+    const message = error instanceof Error && error.message.includes('64 MB')
+      ? error.message
+      : 'Non è stato possibile scrivere il backup.';
+    return { ok: false, message };
   }
 });
 
