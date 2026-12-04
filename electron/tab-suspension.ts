@@ -24,10 +24,15 @@ export function shouldSuspendTab(tab: SuspendableTab, activeTabId: string, minut
 
 // When the system runs low on memory the idle timer is too slow: close the
 // oldest background tabs first, the cheapest ones to reload.
-export function tabsToSuspendForMemory<T extends SuspendableTab>(tabs: T[], activeTabId: string, limit: number): T[] {
+export function tabsToSuspendForMemory<T extends SuspendableTab>(
+  tabs: T[],
+  activeTabId: string,
+  limit: number,
+  isCurrentlyAudible: (tab: T) => boolean = () => false
+): T[] {
   if (limit <= 0) return [];
   return tabs
-    .filter((tab) => tab.id !== activeTabId && !tab.incognito && !tab.loading && !tab.audible && tab.inactiveSince !== null && isSafeWebUrl(tab.url))
+    .filter((tab) => tab.id !== activeTabId && !tab.incognito && !tab.loading && !tab.audible && !isCurrentlyAudible(tab) && tab.inactiveSince !== null && isSafeWebUrl(tab.url))
     .sort((left, right) => left.inactiveSince! - right.inactiveSince!)
     .slice(0, limit);
 }
