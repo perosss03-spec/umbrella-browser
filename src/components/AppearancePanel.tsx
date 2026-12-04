@@ -11,7 +11,7 @@ type Props = {
   settings: AppSettings;
   wallpaperUrl: string | null;
   language: LanguageCode;
-  onSettings: (patch: Partial<BrowserState['settings']>) => void;
+  onSettings: (patch: Partial<AppSettings>) => void;
   onChooseWallpaper: () => Promise<boolean>;
   onResetWallpaper: () => Promise<boolean>;
   onClose: () => void;
