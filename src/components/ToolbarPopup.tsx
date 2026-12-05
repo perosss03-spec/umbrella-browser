@@ -237,14 +237,14 @@ export default function ToolbarPopup({ kind }: Props) {
                   {downloadStatus(download)}
                 </small>
                 {active && <div
-                  className={`download-progress-track ${download.totalBytes <= 0 ? 'is-indeterminate' : ''}`}
+                  className={`download-progress-track ${download.totalBytes <= 0 && !download.paused ? 'is-indeterminate' : ''}`}
                   role="progressbar"
                   aria-label={`Download di ${download.filename}`}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   {...(download.totalBytes > 0 ? { 'aria-valuenow': progress } : {})}
                 >
-                  <span style={{ width: download.totalBytes > 0 ? `${progress}%` : '32%' }} />
+                  <span style={{ width: download.totalBytes > 0 ? `${progress}%` : download.paused ? '0%' : '32%' }} />
                 </div>}
               </div>
               <div className="download-popover-actions">
