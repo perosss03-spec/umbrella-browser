@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   AlertCircle, ArrowUpRight, Bookmark, Check, Clock3, Download, ExternalLink, FileDown, FileUp, FolderOpen,
-  Gauge, ImagePlus, Info, Keyboard, Palette, Pause, Play, Puzzle, RefreshCw, Search, Settings,
+  Gauge, ImagePlus, Info, Keyboard, Palette, Pause, Play, Puzzle, Search, Settings,
   Settings2, ShieldCheck, Trash2, UserRound, X
 } from 'lucide-react';
 import { downloadFileMeta } from './download-file';
@@ -550,14 +550,14 @@ function ManagerPanel({ panel, state, onOpen, onOpenInNewTab, onSearchHistory, o
                 {item.state === 'progressing' && !item.paused && <span>{formatRemainingTime(item.remainingSeconds)}</span>}
               </div>
               {!complete && !failed && <div
-                className={`download-progress ${item.totalBytes <= 0 ? 'is-indeterminate' : ''} `}
+                className={`download-progress ${item.totalBytes <= 0 && !item.paused ? 'is-indeterminate' : ''} `}
                 role="progressbar"
                 aria-label={`Download di ${item.filename}`}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 {...(item.totalBytes > 0 ? { 'aria-valuenow': Math.round(percent) } : {})}
               >
-                <span style={{ width: item.totalBytes > 0 ? `${percent}%` : '32%' }} />
+                <span style={{ width: item.totalBytes > 0 ? `${percent}%` : item.paused ? '0%' : '32%' }} />
               </div>}
             </div>
             <div className="download-actions">
