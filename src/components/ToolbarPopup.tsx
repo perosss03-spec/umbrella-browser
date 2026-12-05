@@ -324,7 +324,7 @@ export default function ToolbarPopup({ kind }: Props) {
                 onClick={() => void toggleGlobalProtection()}
               >
                 <Power size={15} />
-                {protectionEnabled ? 'Attiva' : 'Disattivata'}
+                {protectionEnabled ? 'Disattiva' : 'Attiva'}
               </button>
             </div>
           </section>
