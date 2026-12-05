@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  ArrowUpRight, Bookmark, Check, Clock3, Download, ExternalLink, FileDown, FileUp, FolderOpen,
+  AlertCircle, ArrowUpRight, Bookmark, Check, Clock3, Download, ExternalLink, FileDown, FileUp, FolderOpen,
   Gauge, ImagePlus, Info, Keyboard, Palette, Pause, Play, Puzzle, RefreshCw, Search, Settings,
   Settings2, ShieldCheck, Trash2, UserRound, X
 } from 'lucide-react';
@@ -62,6 +62,12 @@ const formatBytes = (bytes: number) => {
   return `${(bytes / Math.pow(1024, index)).toFixed(index ? 1 : 0)} ${units[index]}`;
 };
 const formatDate = (value: number) => new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+const formatRemainingTime = (seconds: number | null) => {
+  if (seconds === null) return 'Calcolo del tempo rimanente…';
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)} h ${Math.ceil((seconds % 3600) / 60)} min rimanenti`;
+  if (seconds >= 60) return `${Math.ceil(seconds / 60)} min rimanenti`;
+  return `${Math.max(1, seconds)} sec rimanenti`;
+};
 
 function SettingCardTitle({ icon: Icon, children }: { icon: typeof Bookmark; children: ReactNode }) {
   return <h3 className="settings-card-heading"><span><Icon size={15} /></span>{children}</h3>;
@@ -70,6 +76,8 @@ function SettingCardTitle({ icon: Icon, children }: { icon: typeof Bookmark; chi
 function ManagerPanel({ panel, state, onOpen, onOpenInNewTab, onSearchHistory, onSettings, onClearHistory, onChooseWallpaper, onResetWallpaper, onAddExtension, onInstallStoreExtension, onSetExtensionEnabled, onRemoveExtension, onOpenBrowserImport, onOpenAppearance, onOpenExtensions }: Props) {
   const t = (text: string) => translate(state.settings.language, text);
   const [search, setSearch] = useState('');
+  const [downloadSearch, setDownloadSearch] = useState('');
+  const [downloadFilter, setDownloadFilter] = useState<'all' | 'active' | 'completed' | 'failed'>('all');
   const [history, setHistory] = useState<BrowserState['history']>(state.history);
   const [historyError, setHistoryError] = useState('');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance');
@@ -94,6 +102,18 @@ function ManagerPanel({ panel, state, onOpen, onOpenInNewTab, onSearchHistory, o
   const visibleSettingsSections = settingsSections.filter((section) => `${t(section.label)} ${section.keywords}`.toLowerCase().includes(settingsSearch.trim().toLowerCase()));
   const filteredExtensions = state.extensions.filter((extension) => `${extension.name} ${extension.version} ${extension.id}`.toLowerCase().includes(extensionSearch.trim().toLowerCase()));
   const downloads = state.downloads;
+  const activeDownloadCount = downloads.filter((item) => item.state === 'progressing').length;
+  const completedDownloadCount = downloads.filter((item) => item.state === 'completed').length;
+  const failedDownloadCount = downloads.filter((item) => item.state === 'interrupted' || item.state === 'cancelled').length;
+  const filteredDownloads = [...downloads].reverse().filter((item) => {
+    const query = downloadSearch.trim().toLowerCase();
+    const matchesSearch = !query || `${item.filename} ${downloadFileMeta(item.filename).label}`.toLowerCase().includes(query);
+    const matchesFilter = downloadFilter === 'all'
+      || (downloadFilter === 'active' && item.state === 'progressing')
+      || (downloadFilter === 'completed' && item.state === 'completed')
+      || (downloadFilter === 'failed' && (item.state === 'interrupted' || item.state === 'cancelled'));
+    return matchesSearch && matchesFilter;
+  });
 
   useEffect(() => {
     setDiscordClientId(state.settings.discordClientId);
@@ -447,7 +467,36 @@ function ManagerPanel({ panel, state, onOpen, onOpenInNewTab, onSearchHistory, o
   return (
     <main className="manager-page">
       <div className="manager-header"><div className="manager-icon"><Icon size={18} /></div><div><span className="manager-kicker">LA TUA LIBRERIA</span><h1>{config.title}</h1><p>{config.caption}</p></div><span className="manager-total">{config.count} elementi</span></div>
-      {panel !== 'downloads' && <div className="manager-toolbar"><div className="manager-search"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Cerca ${panel === 'history' ? 'nella cronologia' : 'nei preferiti'}...`} /></div>
+      {panel === 'downloads' ? <>
+        <section className="download-overview" aria-label="Riepilogo download">
+          <div className="download-overview-card is-active"><span><Pause size={14} /> In corso</span><strong>{activeDownloadCount}</strong></div>
+          <div className="download-overview-card is-complete"><span><Check size={14} /> Completati</span><strong>{completedDownloadCount}</strong></div>
+          <div className="download-overview-card is-failed"><span><AlertCircle size={14} /> Problemi</span><strong>{failedDownloadCount}</strong></div>
+        </section>
+        <div className="download-library-toolbar">
+          <label className="manager-search">
+            <Search size={16} />
+            <input value={downloadSearch} onChange={(event) => setDownloadSearch(event.target.value)} placeholder="Cerca un file scaricato…" aria-label="Cerca nei download" />
+          </label>
+          <div className="download-filter-bar" role="group" aria-label="Filtra download">
+            {([
+              ['all', 'Tutti', downloads.length],
+              ['active', 'In corso', activeDownloadCount],
+              ['completed', 'Completati', completedDownloadCount],
+              ['failed', 'Problemi', failedDownloadCount]
+            ] as const).map(([filter, label, count]) => (
+              <button
+                key={filter}
+                className={`download-filter ${downloadFilter === filter ? 'is-selected' : ''}`}
+                aria-pressed={downloadFilter === filter}
+                onClick={() => setDownloadFilter(filter)}
+              >
+                <span>{label}</span><small>{count}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      </> : <div className="manager-toolbar"><div className="manager-search"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Cerca ${panel === 'history' ? 'nella cronologia' : 'nei preferiti'}...`} /></div>
         {panel === 'history' && <button className="button-quiet danger-quiet" onClick={onClearHistory}><Trash2 size={14} /> Cancella cronologia</button>}
       </div>}
 
@@ -469,34 +518,55 @@ function ManagerPanel({ panel, state, onOpen, onOpenInNewTab, onSearchHistory, o
       </div>}
 
       {panel === 'downloads' && <div className="manager-list downloads-list">
-        {downloads.length ? [...downloads].reverse().map((item) => {
+        {filteredDownloads.length ? filteredDownloads.map((item) => {
           const percent = item.totalBytes > 0 ? Math.min(100, (item.receivedBytes / item.totalBytes) * 100) : 0;
           const complete = item.state === 'completed';
-          const failed = item.state === 'interrupted' || item.state === 'cancelled';
+          const cancelled = item.state === 'cancelled';
+          const interrupted = item.state === 'interrupted';
+          const failed = cancelled || interrupted;
           const meta = downloadFileMeta(item.filename);
           const Icon = meta.icon;
-          const stateLabel = complete ? 'Fine' : item.state === 'cancelled' ? 'Annullato' : failed ? 'Interrotto' : item.paused ? 'In pausa' : 'In corso';
+          const stateLabel = complete ? 'Completato' : cancelled ? 'Annullato' : interrupted ? 'Interrotto' : item.paused ? 'In pausa' : 'In corso';
           const detail = complete
             ? `${meta.label} · ${formatBytes(item.receivedBytes)}`
             : failed
-              ? meta.label
+              ? `${meta.label} · ${formatBytes(item.receivedBytes)} scaricati`
               : item.totalBytes > 0
                 ? `${meta.label} · ${formatBytes(item.receivedBytes)} di ${formatBytes(item.totalBytes)}`
-                : `${meta.label} · ${formatBytes(item.receivedBytes)}`;
-          return <div className={`download-row ${complete ? 'is-complete' : failed ? 'is-failed' : ''}`} key={item.id}>
-            <div className={`download-file-icon tone-${meta.tone}`}><Icon size={18} /></div>
-            <div className="download-info"><strong title={item.filename}>{item.filename}</strong><small>{detail}</small>
-              {!complete && !failed && <div className="download-progress"><span style={{ width: `${item.paused ? 100 : percent}%` }} /></div>}
+                : `${meta.label} · ${formatBytes(item.receivedBytes)} scaricati`;
+          return <article className={`download-row ${complete ? 'is-complete' : failed ? 'is-failed' : item.paused ? 'is-paused' : 'is-active'}`} key={item.id}>
+            <div className={`download-file-icon tone-${meta.tone}`}><Icon size={19} /></div>
+            <div className="download-info">
+              <div className="download-info-heading">
+                <strong title={item.filename}>{item.filename}</strong>
+                <span className={`download-state ${complete ? 'is-complete' : failed ? 'is-failed' : item.paused ? 'is-paused' : 'is-active'}`}>
+                  {complete ? <Check size={12} /> : failed ? <AlertCircle size={12} /> : item.paused ? <Pause size={12} /> : <span className="download-state-dot" />}
+                  {stateLabel}
+                  {item.state === 'progressing' && !item.paused && item.totalBytes > 0 ? ` · ${Math.round(percent)}%` : ''}
+                </span>
+              </div>
+              <div className="download-info-meta">
+                <span>{detail}</span>
+                {item.state === 'progressing' && !item.paused && <span>{formatRemainingTime(item.remainingSeconds)}</span>}
+              </div>
+              {!complete && !failed && <div
+                className={`download-progress ${item.totalBytes <= 0 ? 'is-indeterminate' : ''} `}
+                role="progressbar"
+                aria-label={`Download di ${item.filename}`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                {...(item.totalBytes > 0 ? { 'aria-valuenow': Math.round(percent) } : {})}
+              >
+                <span style={{ width: item.totalBytes > 0 ? `${percent}%` : '32%' }} />
+              </div>}
             </div>
-            <span className={`download-state ${complete ? 'is-complete' : failed ? 'is-failed' : ''}`}>{stateLabel}{item.state === 'progressing' && !item.paused ? ` · ${Math.round(percent)}%` : ''}</span>
             <div className="download-actions">
-              {item.state === 'progressing' && <button className="icon-button" aria-label={item.paused ? 'Riprendi' : 'Pausa'} onClick={() => void window.umbrella.downloadAction(item.id, item.paused ? 'resume' : 'pause')}>{item.paused ? <Play size={15} /> : <Pause size={15} />}</button>}
-              {complete && <><button className="icon-button" title="Apri file" onClick={() => void window.umbrella.downloadAction(item.id, 'open')}><ArrowUpRight size={15} /></button><button className="icon-button" title="Mostra nella cartella" onClick={() => void window.umbrella.downloadAction(item.id, 'show')}><FolderOpen size={15} /></button></>}
-              {!complete && !failed && <button className="icon-button danger-hover" title="Annulla" onClick={() => void window.umbrella.downloadAction(item.id, 'cancel')}><X size={15} /></button>}
-              {failed && <RefreshCw size={15} className="muted-icon" />}
+              {item.state === 'progressing' && <button className="icon-button" aria-label={item.paused ? 'Riprendi download' : 'Metti in pausa'} title={item.paused ? 'Riprendi' : 'Pausa'} onClick={() => void window.umbrella.downloadAction(item.id, item.paused ? 'resume' : 'pause')}>{item.paused ? <Play size={15} /> : <Pause size={15} />}</button>}
+              {complete && <><button className="icon-button" aria-label={`Apri ${item.filename}`} title="Apri file" onClick={() => void window.umbrella.downloadAction(item.id, 'open')}><ArrowUpRight size={15} /></button><button className="icon-button" aria-label={`Mostra ${item.filename} nella cartella`} title="Mostra nella cartella" onClick={() => void window.umbrella.downloadAction(item.id, 'show')}><FolderOpen size={15} /></button></>}
+              {!complete && !failed && <button className="icon-button danger-hover" aria-label={`Annulla ${item.filename}`} title="Annulla download" onClick={() => void window.umbrella.downloadAction(item.id, 'cancel')}><X size={15} /></button>}
             </div>
-          </div>;
-        }) : <Empty icon={<Download size={20} />} title="Nessun download" detail="Quando scarichi un file, il trasferimento apparirà qui." />}
+          </article>;
+        }) : downloads.length ? <Empty icon={<Search size={20} />} title="Nessun risultato" detail="Non ci sono download che corrispondono alla ricerca o al filtro selezionato." /> : <Empty icon={<Download size={20} />} title="Nessun download" detail="Quando scarichi un file, il trasferimento apparirà qui." />}
       </div>}
     </main>
   );
