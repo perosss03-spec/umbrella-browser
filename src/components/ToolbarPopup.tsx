@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Activity, AlertCircle, ArrowUpRight, Bookmark, Check, Download, ExternalLink, EyeOff, FolderOpen, History, Pause, Play, Plus, Power,
+  Activity, AlertCircle, ArrowUpRight, Bookmark, Download, ExternalLink, EyeOff, FolderOpen, History, Pause, Play, Plus, Power,
   Printer, Puzzle, RefreshCw, RotateCcw, Search, Settings, ShieldCheck, ShieldOff, X
 } from 'lucide-react';
 import type { BrowserState, DownloadInfo, ToolbarMenuAction, ToolbarPopupKind } from '../../electron/preload';
@@ -131,6 +131,7 @@ export default function ToolbarPopup({ kind }: Props) {
 
   const sitePrivacy = state?.sitePrivacy;
   const activeTab = state?.tabs.find((tab) => tab.id === state.activeTabId);
+  const blockedTrackers = sitePrivacy?.blockedTrackers ?? [];
   const downloads = [...(state?.downloads ?? [])].reverse().slice(0, 5);
   const activeDownloads = (state?.downloads ?? []).filter((download) => download.state === 'progressing').length;
   const completedDownloads = (state?.downloads ?? []).filter((download) => download.state === 'completed').length;
@@ -354,10 +355,10 @@ export default function ToolbarPopup({ kind }: Props) {
                 </div>
               </section>}
 
-          {protectionEnabled && sitePrivacy?.blockedTrackers?.length > 0 && <section className="adblock-tracker-section">
-            <div className="adblock-tracker-heading"><strong>Richieste bloccate</strong><small>{sitePrivacy.blockedTrackers.length} domini</small></div>
+          {protectionEnabled && blockedTrackers.length > 0 && <section className="adblock-tracker-section">
+            <div className="adblock-tracker-heading"><strong>Richieste bloccate</strong><small>{blockedTrackers.length} domini</small></div>
             <ul className="adblock-tracker-list">
-              {sitePrivacy.blockedTrackers.slice(0, 4).map(({ hostname, count }) => <li key={hostname}>
+              {blockedTrackers.slice(0, 4).map(({ hostname, count }) => <li key={hostname}>
                 <span><ShieldOff size={12} />{hostname}</span><strong>{numberFormat.format(count)}</strong>
               </li>)}
             </ul>
