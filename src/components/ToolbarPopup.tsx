@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowUpRight, Bookmark, Download, ExternalLink, EyeOff, FolderOpen, History, Plus, Power,
+  Activity, AlertCircle, ArrowUpRight, Bookmark, Download, ExternalLink, EyeOff, FolderOpen, History, Pause, Play, Plus, Power,
   Printer, Puzzle, RefreshCw, RotateCcw, Search, Settings, ShieldCheck, ShieldOff, X
 } from 'lucide-react';
 import type { BrowserState, DownloadInfo, ToolbarMenuAction, ToolbarPopupKind } from '../../electron/preload';
@@ -131,7 +131,10 @@ export default function ToolbarPopup({ kind }: Props) {
 
   const sitePrivacy = state?.sitePrivacy;
   const activeTab = state?.tabs.find((tab) => tab.id === state.activeTabId);
+  const blockedTrackers = sitePrivacy?.blockedTrackers ?? [];
   const downloads = [...(state?.downloads ?? [])].reverse().slice(0, 5);
+  const activeDownloads = (state?.downloads ?? []).filter((download) => download.state === 'progressing').length;
+  const completedDownloads = (state?.downloads ?? []).filter((download) => download.state === 'completed').length;
   const protectionEnabled = !!state?.settings.adBlockEnabled;
   const siteExcluded = !!sitePrivacy?.adBlockExcluded;
   const siteLabel = sitePrivacy?.origin
@@ -212,6 +215,11 @@ export default function ToolbarPopup({ kind }: Props) {
         <button onClick={() => void runMenuAction('appearance')}><Settings size={15} /><span>{t('Personalizza Umbrella')}</span></button>
         <button onClick={() => void runMenuAction('settings')}><Settings size={15} /><span>{t('Impostazioni')}</span></button>
       </nav> : kind === 'vpn' ? <VpnPanel language={language} /> : kind === 'downloads' ? <>
+        <div className="download-popover-summary">
+          <div><strong>{activeDownloads}</strong><span>In corso</span></div>
+          <div><strong>{completedDownloads}</strong><span>Completati</span></div>
+          <div><strong>{state?.downloads.length ?? 0}</strong><span>Totali</span></div>
+        </div>
         {downloads.length
           ? <div className="download-popover-list">{downloads.map((download) => {
             const meta = downloadFileMeta(download.filename);
@@ -220,23 +228,53 @@ export default function ToolbarPopup({ kind }: Props) {
               ? Math.min(100, Math.round((download.receivedBytes / download.totalBytes) * 100))
               : 0;
             const complete = download.state === 'completed';
-            return <div className="download-popover-item" key={download.id}>
+            const failed = download.state === 'cancelled' || download.state === 'interrupted';
+            const active = download.state === 'progressing';
+            return <div className={`download-popover-item ${complete ? 'is-complete' : failed ? 'is-failed' : download.paused ? 'is-paused' : 'is-active'}`} key={download.id}>
               <span className={`download-file-icon tone-${meta.tone}`} title={meta.label}><Icon size={16} /></span>
               <div className="download-popover-info">
                 <strong title={download.filename}>{download.filename}</strong>
-                <small className={download.state === 'cancelled' || download.state === 'interrupted' ? 'is-error' : ''}>
+                <small className={failed ? 'is-error' : complete ? 'is-complete' : download.paused ? 'is-paused' : ''}>
                   {downloadStatus(download)}
                 </small>
-                {download.state === 'progressing' && <div className="download-progress-track" aria-label={`${progress}% scaricato`}>
-                  <span style={{ width: `${progress}%` }} />
+                {active && <div
+                  className={`download-progress-track ${download.totalBytes <= 0 && !download.paused ? 'is-indeterminate' : ''}`}
+                  role="progressbar"
+                  aria-label={`Download di ${download.filename}`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  {...(download.totalBytes > 0 ? { 'aria-valuenow': progress } : {})}
+                >
+                  <span style={{ width: download.totalBytes > 0 ? `${progress}%` : download.paused ? '0%' : '32%' }} />
                 </div>}
               </div>
-              {complete && <button
-                className="icon-button download-popover-action"
-                title="Mostra nella cartella"
-                aria-label={`Mostra ${download.filename} nella cartella`}
-                onClick={() => void window.umbrella.downloadAction(download.id, 'show')}
-              ><FolderOpen size={14} /></button>}
+              <div className="download-popover-actions">
+                {active && <button
+                  className="icon-button download-popover-action"
+                  title={download.paused ? 'Riprendi' : 'Metti in pausa'}
+                  aria-label={download.paused ? `Riprendi ${download.filename}` : `Metti in pausa ${download.filename}`}
+                  onClick={() => void window.umbrella.downloadAction(download.id, download.paused ? 'resume' : 'pause')}
+                >{download.paused ? <Play size={14} /> : <Pause size={14} />}</button>}
+                {active && <button
+                  className="icon-button download-popover-action danger-hover"
+                  title="Annulla download"
+                  aria-label={`Annulla ${download.filename}`}
+                  onClick={() => void window.umbrella.downloadAction(download.id, 'cancel')}
+                ><X size={14} /></button>}
+                {complete && <button
+                  className="icon-button download-popover-action"
+                  title="Apri file"
+                  aria-label={`Apri ${download.filename}`}
+                  onClick={() => void window.umbrella.downloadAction(download.id, 'open')}
+                ><ArrowUpRight size={14} /></button>}
+                {complete && <button
+                  className="icon-button download-popover-action"
+                  title="Mostra nella cartella"
+                  aria-label={`Mostra ${download.filename} nella cartella`}
+                  onClick={() => void window.umbrella.downloadAction(download.id, 'show')}
+                ><FolderOpen size={14} /></button>}
+                {failed && <span className="download-popover-error" title="Download non riuscito"><AlertCircle size={15} /></span>}
+              </div>
             </div>;
           })}</div>
           : <div className="download-popover-empty-state">
@@ -251,58 +289,98 @@ export default function ToolbarPopup({ kind }: Props) {
             console.error('[Umbrella] Could not open download history:', error);
             setMessage('Impossibile aprire la cronologia dei download.');
           });
-        }}>{t('Cronologia dei download completa')} <ExternalLink size={14} /></button>
-      </> : <>
-        <div className="adblock-site">{siteLabel}</div>
-        <button
-          className={`adblock-power ${protectionEnabled ? 'is-on' : 'is-off'} ${siteExcluded ? 'is-paused' : ''}`}
-          aria-pressed={protectionEnabled}
-          title={t(protectionEnabled ? 'Disattiva il blocco annunci per tutto il browser' : 'Attiva il blocco annunci')}
-          disabled={busy}
-          onClick={() => void toggleGlobalProtection()}
-        >
-          <Power size={28} />
-        </button>
-        <p className="adblock-power-label">
-          {!protectionEnabled
-            ? t('Protezione disattivata')
-            : siteExcluded ? t('In pausa su questo sito') : t('Protezione attiva')}
-        </p>
-
-        {protectionEnabled && !state?.adBlockReady
-          ? <p className="adblock-popover-note">{state?.adBlockError ? t('I filtri non sono stati caricati. Controlla la connessione e riprova.') : t('Caricamento dei filtri in corso…')}</p>
-          : <div className="adblock-stats">
-            <div className="adblock-stat">
-              <span>{t('Bloccati su questa pagina')}</span>
-              <strong>{numberFormat.format(sitePrivacy?.blockedRequestCount ?? 0)} <small>{sitePrivacy?.blockedPagePercent ?? 0}%</small></strong>
+        }}>{t('Apri tutti i download')} <ExternalLink size={14} /></button>
+      </> : (() => {
+        const status = !protectionEnabled
+          ? 'Disattivata'
+          : !state?.adBlockReady
+            ? state?.adBlockError ? 'Errore filtri' : 'Avvio filtri'
+            : siteExcluded ? 'In pausa su questo sito' : 'Protezione attiva';
+        const statusTone = !protectionEnabled || state?.adBlockError
+          ? 'is-off'
+          : siteExcluded || !state?.adBlockReady ? 'is-warning' : 'is-on';
+        return <>
+          <section className={`adblock-overview ${statusTone}`}>
+            <div className="adblock-overview-heading">
+              <span className="adblock-overview-icon">
+                {statusTone === 'is-on' ? <ShieldCheck size={18} /> : <ShieldOff size={18} />}
+              </span>
+              <div>
+                <strong>Protezione annunci e tracker</strong>
+                <small>{siteLabel}</small>
+              </div>
+              <span className={`adblock-status-pill ${statusTone}`}>{status}</span>
             </div>
-            <div className="adblock-stat">
-              <span>{t('Domini connessi')}</span>
-              <strong>{numberFormat.format(sitePrivacy?.connectedDomainCount ?? 0)} <small>di {numberFormat.format(sitePrivacy?.knownDomainCount ?? 0)}</small></strong>
+            <div className="adblock-global-control">
+              <div>
+                <strong>Protezione globale</strong>
+                <small>Applica i filtri alle pagine del browser</small>
+              </div>
+              <button
+                className={`adblock-global-toggle ${protectionEnabled ? 'is-on' : 'is-off'}`}
+                aria-pressed={protectionEnabled}
+                aria-label={protectionEnabled ? 'Disattiva protezione globale' : 'Attiva protezione globale'}
+                disabled={busy}
+                onClick={() => void toggleGlobalProtection()}
+              >
+                <Power size={15} />
+                {protectionEnabled ? 'Disattiva' : 'Attiva'}
+              </button>
             </div>
-            <div className="adblock-stat">
-              <span>{t('Bloccati dall’installazione')}</span>
-              <strong>{numberFormat.format(sitePrivacy?.blockedTotal ?? 0)} <small>{sitePrivacy?.blockedTotalPercent ?? 0}%</small></strong>
-            </div>
-          </div>}
+          </section>
 
-        {protectionEnabled && sitePrivacy?.origin
-          ? <button
-            className={`adblock-site-action ${siteExcluded ? 'is-excluded' : ''}`}
-            disabled={busy}
-            onClick={() => void toggleSiteProtection()}
-          >{siteExcluded
-            ? <><ShieldCheck size={14} /> {t('Riattiva su questo sito')}</>
-            : <><ShieldOff size={14} /> {t('Disattiva su questo sito')}</>}</button>
-          : !sitePrivacy?.origin && <p className="adblock-popover-note">
-            {activeTab?.incognito
-              ? t('Le eccezioni per sito non sono disponibili nelle schede private.')
-              : t('Apri un sito per vedere e modificare la protezione.')}
-          </p>}
+          {protectionEnabled && !state?.adBlockReady
+            ? <div className={`adblock-engine-state ${state?.adBlockError ? 'is-error' : ''}`} role="status">
+                <span>{state?.adBlockError ? <AlertCircle size={17} /> : <Activity size={17} />}</span>
+                <div>
+                  <strong>{state?.adBlockError ? 'Filtri non disponibili' : 'Preparazione della protezione'}</strong>
+                  <p>{state?.adBlockError ? 'Controlla la connessione e riavvia la protezione.' : 'Umbrella sta caricando le liste di blocco.'}</p>
+                </div>
+              </div>
+            : protectionEnabled && <section className="adblock-stats-grid" aria-label="Statistiche AdBlock">
+                <div className="adblock-stat-card">
+                  <span>Bloccati qui</span>
+                  <strong>{numberFormat.format(sitePrivacy?.blockedRequestCount ?? 0)}</strong>
+                  <small>{sitePrivacy?.blockedPagePercent ?? 0}% delle richieste</small>
+                </div>
+                <div className="adblock-stat-card">
+                  <span>Domini connessi</span>
+                  <strong>{numberFormat.format(sitePrivacy?.connectedDomainCount ?? 0)}</strong>
+                  <small>di {numberFormat.format(sitePrivacy?.knownDomainCount ?? 0)} rilevati</small>
+                </div>
+                <div className="adblock-stat-card is-total">
+                  <span>Bloccati in totale</span>
+                  <strong>{numberFormat.format(sitePrivacy?.blockedTotal ?? 0)}</strong>
+                  <small>{sitePrivacy?.blockedTotalPercent ?? 0}% delle richieste</small>
+                </div>
+              </section>}
 
-        <button className="adblock-reload" onClick={reloadPage}><RefreshCw size={13} /> {t('Ricarica la pagina')}</button>
-      </>}
+          {protectionEnabled && blockedTrackers.length > 0 && <section className="adblock-tracker-section">
+            <div className="adblock-tracker-heading"><strong>Richieste bloccate</strong><small>{blockedTrackers.length} domini</small></div>
+            <ul className="adblock-tracker-list">
+              {blockedTrackers.slice(0, 4).map(({ hostname, count }) => <li key={hostname}>
+                <span><ShieldOff size={12} />{hostname}</span><strong>{numberFormat.format(count)}</strong>
+              </li>)}
+            </ul>
+          </section>}
 
+          {protectionEnabled && sitePrivacy?.origin
+            ? <button
+              className={`adblock-site-action ${siteExcluded ? 'is-excluded' : ''}`}
+              disabled={busy}
+              onClick={() => void toggleSiteProtection()}
+            >{siteExcluded
+              ? <><ShieldCheck size={14} /> Riattiva la protezione su questo sito</>
+              : <><ShieldOff size={14} /> Metti in pausa su questo sito</>}</button>
+            : !sitePrivacy?.origin && <p className="adblock-popover-note">
+              {activeTab?.incognito
+                ? t('Le eccezioni per sito non sono disponibili nelle schede private.')
+                : t('Apri un sito per vedere e modificare la protezione.')}
+            </p>}
+
+          <button className="adblock-reload" onClick={reloadPage}><RefreshCw size={13} /> {t('Ricarica la pagina')}</button>
+        </>;
+      })()}
       {message && <p className="toolbar-popup-message" role="status">{message}</p>}
     </main>
   );
